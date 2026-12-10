@@ -21,53 +21,94 @@ type OpenAIProvider struct {
 func NewOpenAIProvider(cfg *config.ProviderConfig, name string) *OpenAIProvider {
 	return &OpenAIProvider{
 		cfg:    cfg,
-		client: &http.Client{},
+		client: NewPooledHTTPClient(cfg.TimeoutSeconds),
 		name:   name,
 	}
 }
 
-func (p *OpenAIProvider) Name() string {
-	return p.name
-}
+func (p *OpenAIProvider) Name() string                   { return p.name }
+func (p *OpenAIProvider) Model() string                  { return p.cfg.Model }
+func (p *OpenAIProvider) Config() *config.ProviderConfig { return p.cfg }
 
-func (p *OpenAIProvider) Complete(ctx context.Context, prompt string) (*Response, error) {
-	reqBody := map[string]any{
-		"model": p.cfg.Model,
-		"messages": []map[string]string{
-			{"role": "user", "content": prompt},
-		},
-		"stream": false,
+func (p *OpenAIProvider) buildPayload(req ChatRequest, stream bool) ([]byte, error) {
+	msgs := req.NormalizedMessages()
+	wireMsgs := make([]map[string]string, 0, len(msgs))
+	for _, m := range msgs {
+		wireMsgs = append(wireMsgs, map[string]string{
+			"role":    m.Role,
+			"content": m.Content,
+		})
 	}
 
-	bodyData, err := json.Marshal(reqBody)
+	reqBody := map[string]any{
+		"model":    p.cfg.Model,
+		"messages": wireMsgs,
+		"stream":   stream,
+	}
+	if req.Temperature != nil {
+		reqBody["temperature"] = *req.Temperature
+	}
+	if req.MaxTokens != nil && *req.MaxTokens > 0 {
+		reqBody["max_tokens"] = *req.MaxTokens
+	}
+	if req.TopP != nil {
+		reqBody["top_p"] = *req.TopP
+	}
+	if len(req.Stop) > 0 {
+		reqBody["stop"] = req.Stop
+	}
+	return json.Marshal(reqBody)
+}
+
+func (p *OpenAIProvider) endpointURL() string {
+	base := strings.TrimRight(p.cfg.BaseURL, "/")
+	if strings.HasSuffix(base, "/chat/completions") {
+		return base
+	}
+	return base + "/chat/completions"
+}
+
+func (p *OpenAIProvider) applyHeaders(httpReq *http.Request) {
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("User-Agent", "OmniRoute-Gateway/1.0")
+	if p.cfg.APIKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+	}
+	if strings.Contains(p.cfg.BaseURL, "openrouter.ai") {
+		httpReq.Header.Set("HTTP-Referer", "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway")
+		httpReq.Header.Set("X-Title", "OmniRoute LLM Gateway")
+	}
+}
+
+func (p *OpenAIProvider) Complete(ctx context.Context, req ChatRequest) (*Response, error) {
+	bodyData, err := p.buildPayload(req, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/chat/completions", p.cfg.BaseURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyData))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpointURL(), bytes.NewReader(bodyData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+	p.applyHeaders(httpReq)
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
-
-	resp, err := p.client.Do(req)
+	resp, err := p.client.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API returned status %d", resp.StatusCode)
+		return nil, NewUpstreamError(p.name, resp.StatusCode, resp.Body)
 	}
 
 	var result struct {
+		Model   string `json:"model"`
 		Choices []struct {
 			Message struct {
 				Content string `json:"content"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
 			PromptTokens     int `json:"prompt_tokens"`
@@ -78,54 +119,62 @@ func (p *OpenAIProvider) Complete(ctx context.Context, prompt string) (*Response
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
-
 	if len(result.Choices) == 0 {
 		return nil, fmt.Errorf("no choices returned in response")
 	}
 
+	inTok := result.Usage.PromptTokens
+	outTok := result.Usage.CompletionTokens
+	text := result.Choices[0].Message.Content
+	if inTok == 0 {
+		inTok = EstimateTokens(req.LastUserPrompt())
+	}
+	if outTok == 0 {
+		outTok = EstimateTokens(text)
+	}
+	modelName := result.Model
+	if modelName == "" {
+		modelName = p.cfg.Model
+	}
+	finish := result.Choices[0].FinishReason
+	if finish == "" {
+		finish = "stop"
+	}
+
 	return &Response{
-		Text:         result.Choices[0].Message.Content,
-		InputTokens:  result.Usage.PromptTokens,
-		OutputTokens: result.Usage.CompletionTokens,
+		Text:         text,
+		InputTokens:  inTok,
+		OutputTokens: outTok,
+		Provider:     p.name,
+		Model:        modelName,
+		FinishReason: finish,
 	}, nil
 }
 
-func (p *OpenAIProvider) Stream(ctx context.Context, prompt string, out chan<- Chunk) error {
-	defer close(out)
-
-	reqBody := map[string]any{
-		"model": p.cfg.Model,
-		"messages": []map[string]string{
-			{"role": "user", "content": prompt},
-		},
-		"stream": true,
-	}
-
-	bodyData, err := json.Marshal(reqBody)
+func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<- Chunk) error {
+	bodyData, err := p.buildPayload(req, true)
 	if err != nil {
 		return fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/chat/completions", p.cfg.BaseURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyData))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpointURL(), bytes.NewReader(bodyData))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
+	p.applyHeaders(httpReq)
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
-
-	resp, err := p.client.Do(req)
+	resp, err := p.client.Do(httpReq)
 	if err != nil {
 		return fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("API returned status %d", resp.StatusCode)
+		return NewUpstreamError(p.name, resp.StatusCode, resp.Body)
 	}
 
 	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -133,12 +182,12 @@ func (p *OpenAIProvider) Stream(ctx context.Context, prompt string, out chan<- C
 		default:
 		}
 
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "data: ") {
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
 
-		dataStr := strings.TrimPrefix(line, "data: ")
+		dataStr := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if dataStr == "[DONE]" {
 			break
 		}
@@ -148,21 +197,38 @@ func (p *OpenAIProvider) Stream(ctx context.Context, prompt string, out chan<- C
 				Delta struct {
 					Content string `json:"content"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
+			Usage *struct {
+				PromptTokens     int `json:"prompt_tokens"`
+				CompletionTokens int `json:"completion_tokens"`
+			} `json:"usage"`
 		}
 
 		if err := json.Unmarshal([]byte(dataStr), &chunk); err != nil {
 			continue
 		}
 
-		if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
-			out <- Chunk{Text: chunk.Choices[0].Delta.Content}
+		var c Chunk
+		if len(chunk.Choices) > 0 {
+			c.Text = chunk.Choices[0].Delta.Content
+			c.FinishReason = chunk.Choices[0].FinishReason
+		}
+		if chunk.Usage != nil {
+			c.InputTokens = chunk.Usage.PromptTokens
+			c.OutputTokens = chunk.Usage.CompletionTokens
+		}
+		if c.Text != "" || c.InputTokens > 0 || c.OutputTokens > 0 || c.FinishReason != "" {
+			select {
+			case out <- c:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
 	}
 
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("error reading stream: %w", err)
 	}
-
 	return nil
 }

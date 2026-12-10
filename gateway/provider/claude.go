@@ -1,11 +1,13 @@
 package provider
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/nikhilsaxena04/omni-router/config"
 )
@@ -19,60 +21,94 @@ type ClaudeProvider struct {
 func NewClaudeProvider(cfg *config.ProviderConfig, name string) *ClaudeProvider {
 	return &ClaudeProvider{
 		cfg:    cfg,
-		client: &http.Client{},
+		client: NewPooledHTTPClient(cfg.TimeoutSeconds),
 		name:   name,
 	}
 }
 
-func (p *ClaudeProvider) Name() string {
-	return p.name
-}
+func (p *ClaudeProvider) Name() string                   { return p.name }
+func (p *ClaudeProvider) Model() string                  { return p.cfg.Model }
+func (p *ClaudeProvider) Config() *config.ProviderConfig { return p.cfg }
 
-func (p *ClaudeProvider) Complete(ctx context.Context, prompt string) (*Response, error) {
-	// If type is "openai", use OpenAI-compatible endpoint (e.g. Groq)
-	if p.cfg.Type == "openai" {
-		return completeOpenAICompat(ctx, p.client, p.cfg, prompt)
+func (p *ClaudeProvider) buildPayload(req ChatRequest, stream bool) ([]byte, error) {
+	systemText := req.SystemPrompt()
+	var turns []map[string]string
+	for _, m := range req.NormalizedMessages() {
+		if m.Role == "system" || m.Role == "developer" {
+			continue
+		}
+		role := "user"
+		if m.Role == "assistant" {
+			role = "assistant"
+		}
+		turns = append(turns, map[string]string{
+			"role":    role,
+			"content": m.Content,
+		})
+	}
+	if len(turns) == 0 {
+		turns = []map[string]string{{"role": "user", "content": req.LastUserPrompt()}}
 	}
 
-	// Default: native Anthropic API
+	maxTokens := 2048
+	if req.MaxTokens != nil && *req.MaxTokens > 0 {
+		maxTokens = *req.MaxTokens
+	}
+
 	reqBody := map[string]any{
 		"model":      p.cfg.Model,
-		"max_tokens": 1024,
-		"messages": []map[string]string{
-			{"role": "user", "content": prompt},
-		},
+		"max_tokens": maxTokens,
+		"messages":   turns,
+		"stream":     stream,
 	}
+	if systemText != "" {
+		reqBody["system"] = systemText
+	}
+	if req.Temperature != nil {
+		reqBody["temperature"] = *req.Temperature
+	}
+	if req.TopP != nil {
+		reqBody["top_p"] = *req.TopP
+	}
+	if len(req.Stop) > 0 {
+		reqBody["stop_sequences"] = req.Stop
+	}
+	return json.Marshal(reqBody)
+}
 
-	bodyData, err := json.Marshal(reqBody)
+func (p *ClaudeProvider) Complete(ctx context.Context, req ChatRequest) (*Response, error) {
+	bodyData, err := p.buildPayload(req, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/messages", p.cfg.BaseURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyData))
+	url := fmt.Sprintf("%s/messages", strings.TrimRight(p.cfg.BaseURL, "/"))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", p.cfg.APIKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-api-key", p.cfg.APIKey)
+	httpReq.Header.Set("anthropic-version", "2023-06-01")
 
-	resp, err := p.client.Do(req)
+	resp, err := p.client.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API returned status %d", resp.StatusCode)
+		return nil, NewUpstreamError(p.name, resp.StatusCode, resp.Body)
 	}
 
 	var result struct {
+		Model   string `json:"model"`
 		Content []struct {
 			Text string `json:"text"`
 		} `json:"content"`
-		Usage struct {
+		StopReason string `json:"stop_reason"`
+		Usage      struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
 		} `json:"usage"`
@@ -81,18 +117,128 @@ func (p *ClaudeProvider) Complete(ctx context.Context, prompt string) (*Response
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
-
 	if len(result.Content) == 0 {
 		return nil, fmt.Errorf("no content returned in response")
 	}
 
+	var sb strings.Builder
+	for _, block := range result.Content {
+		sb.WriteString(block.Text)
+	}
+
+	modelName := result.Model
+	if modelName == "" {
+		modelName = p.cfg.Model
+	}
+
 	return &Response{
-		Text:         result.Content[0].Text,
+		Text:         sb.String(),
 		InputTokens:  result.Usage.InputTokens,
 		OutputTokens: result.Usage.OutputTokens,
+		Provider:     p.name,
+		Model:        modelName,
+		FinishReason: "stop",
 	}, nil
 }
 
-func (p *ClaudeProvider) Stream(ctx context.Context, prompt string, out chan<- Chunk) error {
-	return fmt.Errorf("Stream not implemented for Claude")
+func (p *ClaudeProvider) Stream(ctx context.Context, req ChatRequest, out chan<- Chunk) error {
+	bodyData, err := p.buildPayload(req, true)
+	if err != nil {
+		return fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	url := fmt.Sprintf("%s/messages", strings.TrimRight(p.cfg.BaseURL, "/"))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyData))
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-api-key", p.cfg.APIKey)
+	httpReq.Header.Set("anthropic-version", "2023-06-01")
+
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("failed to execute request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return NewUpstreamError(p.name, resp.StatusCode, resp.Body)
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		dataStr := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if dataStr == "" || dataStr == "[DONE]" {
+			continue
+		}
+
+		var ev struct {
+			Type    string `json:"type"`
+			Message *struct {
+				Usage struct {
+					InputTokens  int `json:"input_tokens"`
+					OutputTokens int `json:"output_tokens"`
+				} `json:"usage"`
+			} `json:"message"`
+			Delta *struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"delta"`
+			Usage *struct {
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
+		}
+		if err := json.Unmarshal([]byte(dataStr), &ev); err != nil {
+			continue
+		}
+
+		switch ev.Type {
+		case "message_start":
+			if ev.Message != nil && ev.Message.Usage.InputTokens > 0 {
+				select {
+				case out <- Chunk{InputTokens: ev.Message.Usage.InputTokens}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		case "content_block_delta":
+			if ev.Delta != nil && ev.Delta.Text != "" {
+				select {
+				case out <- Chunk{Text: ev.Delta.Text}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		case "message_delta":
+			outTok := 0
+			if ev.Usage != nil {
+				outTok = ev.Usage.OutputTokens
+			}
+			select {
+			case out <- Chunk{OutputTokens: outTok, FinishReason: "stop"}:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		case "message_stop":
+			return nil
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("error reading claude stream: %w", err)
+	}
+	return nil
 }
