@@ -2,491 +2,202 @@
 
 # OmniRoute
 
-**Production-grade multi-provider LLM gateway built in Go**
+**A single-binary LLM gateway in Go: OpenAI-compatible API, automatic failover, and a two-tier semantic cache.**
 
-Route, compare, and benchmark LLM APIs — with automatic failover, real-time cost tracking, and dual observability.
+Point any OpenAI SDK at OmniRoute and it routes to any provider, reroutes around outages mid-request, and serves repeated or paraphrased prompts from cache at $0. It runs out of the box with no API keys.
 
-![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=Prometheus&logoColor=white)
-![Grafana](https://img.shields.io/badge/Grafana-F46800?style=for-the-badge&logo=grafana&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![LangFuse](https://img.shields.io/badge/LangFuse-4F46E5?style=for-the-badge&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![Go](https://img.shields.io/badge/Go_1.25+-00ADD8?style=flat-square&logo=go&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-optional-DC382D?style=flat-square&logo=redis&logoColor=white)
 
-<br/>
-
-**Zero third-party resilience libraries.** Circuit breakers, rate limiters, and fan-out concurrency — all built from scratch, all tested, all explainable line-by-line.
-
-[Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Architecture](#-architecture) · [Build Philosophy](docs/build_plan.md) · [Configuration](#-configuration)
+[Quick Start](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md)
 
 </div>
 
 ---
 
-## Why This Exists
+## Why
 
-On **September 3, 2026**, a major Azure East US outage took down ChatGPT, Claude, and Grok simultaneously — because all three relied on the same regional cloud. Gemini stayed up on GCP. This exposed a concentration risk that's real and growing.
+When you depend on one LLM vendor, their rate limits, regional outages, and token bill become your incidents. OmniRoute sits between your app and every provider:
 
-OmniRoute sits between your application and the LLM providers:
-
-- **Automatic failover** — sliding-window circuit breaker detects timeouts and reroutes before your user notices
-- **Side-by-side benchmarking** — one request fans out to all providers concurrently, returns latency + cost + quality for each
-- **Single unified API** — your app talks OpenAI-format to OmniRoute, OmniRoute translates to OpenAI, Anthropic, Gemini, or any OpenAI-compatible endpoint
-- **Cost-aware routing** — checks real-time pricing config and dynamically routes to a cheaper model when your primary exceeds a threshold
-
----
-
-## Design Decisions
-
-> Full architecture rationale and what was deliberately scoped out: **[`docs/build_plan.md`](docs/build_plan.md)**
-
-**No third-party resilience libraries.** The circuit breaker uses a sliding-window state machine that trims failure timestamps older than the window duration — same two-pointer pattern as LeetCode 239. The rate limiter is a token bucket with mutex-guarded refill math. Both are under 80 lines each, fully tested, and have zero external dependencies.
-
-**Two observability layers serving different questions.** Prometheus + Grafana answers "what's my p95 latency across all providers?" LangFuse answers "why did *this specific request* take 3.2s?" One is aggregate system health, the other is per-request trace debugging. They're not redundant — they cover different failure modes.
-
-**Config-driven everything.** Provider endpoints, routing priorities, and token pricing all live in YAML. When Gemini dropped their Flash pricing by 40% last month, that was a one-line config change, not a code change and redeploy.
-
-**Deterministic quality scoring.** The evaluation engine scores responses by keyword recall against a fixed dataset with known-correct answers. No LLM-as-judge, no subjective rubrics — every number in the eval output is reproducible.
+- **OpenAI-compatible.** Change `base_url`, keep your SDK. Works with the OpenAI Python/Node SDKs, LangChain, Vercel AI SDK, Cursor, Cline, and Open WebUI. Translates natively to OpenAI, Anthropic, Gemini, OpenRouter, Groq, Cerebras, DeepSeek, and Ollama.
+- **In-request failover.** Sliding-window circuit breakers catch `429`, `5xx`, and timeouts, then reroute to the next healthy provider before your caller sees an error. This includes SSE streams that fail before the first chunk.
+- **Two-tier semantic cache.** L1 exact-match and L2 cosine-similarity lookups serve repeats in under 1 ms and paraphrases in about 1 to 3 ms, partitioned by tenant, model, and system prompt.
+- **Zero-key demo.** Ships with keyless online providers, so `make run` gives you a working gateway and UI right away.
+- **One small binary.** Circuit breakers, token buckets, the vector cache, a RESP2 Redis client, and the embedded web UI are all built in. No resilience or cache client dependencies.
 
 ---
 
 ## Architecture
 
 ```mermaid
-graph TD
-    Client[Client / curl] -->|HTTP| GW[Go Gateway]
-    
-    subgraph Gateway["OmniRoute Gateway (single binary)"]
-        Auth[Bearer Token Auth] --> RL[Token Bucket Rate Limiter]
-        RL --> Router[Priority + Cost Router]
-        Router --> CB[Sliding-Window Circuit Breaker]
-        
-        Metrics[(Prometheus Exporter)] -.-> Router
-        LF[(LangFuse Tracer)] -.-> Router
-        SB[(Supabase Logger)] -.-> Router
+flowchart LR
+    Client["OpenAI SDK / LangChain / Cursor / Web UI"] -->|HTTP / SSE| Auth
+
+    subgraph GW["OmniRoute (:8787)"]
+        Auth["Auth + rate limit"] --> Cache{"L1 exact / L2 semantic"}
+        Cache -->|hit| Replay["JSON / SSE replay ($0)"]
+        Cache -->|miss| Router["Router: auto / fastest / cheapest"]
+        Router --> CB["Circuit breakers + failover loop"]
     end
-    
-    CB -->|Priority 1| P1(Gemini)
-    CB -->|Priority 2| P2(Cerebras / Groq)
-    CB -->|Priority 3| P3(Claude)
-    CB -->|Priority 4| P4(OpenAI)
-    
-    subgraph Observability
-        Prom[Prometheus] -.-> Metrics
-        Grafana[Grafana Dashboard] --> Prom
-    end
-```
 
-**3 Docker containers.** Gateway + Prometheus + Grafana. Under 1 GB RAM. Cloud services (LangFuse, Supabase, LLM APIs) require no containers.
-
----
-
-## Core Features
-
-| Feature | Implementation | Why It Matters |
-|---|---|---|
-| **Concurrent Compare** | `/v1/compare` fans out via goroutines with `context.WithTimeout` and partial-failure handling | One bad provider doesn't block the other results |
-| **Sliding-Window Circuit Breaker** | From-scratch state machine: Closed → Open → HalfOpen → Closed | Explains the two-pointer sliding window in an interview, not a library call |
-| **Token Bucket Rate Limiter** | From-scratch per-provider rate limiting with `sync.Mutex` | Capacity vs refill rate math, defensible under questioning |
-| **SSE Streaming** | `http.Flusher` + `text/event-stream` with `ctx.Done()` cancellation | Client disconnect stops upstream reads — no wasted tokens |
-| **Priority + Cost Routing** | Config-driven via `routing.yaml` + `pricing.yaml` | Business rules in config, not code. Swap providers without recompiling |
-| **Dual Observability** | Prometheus/Grafana (system) + LangFuse Cloud (per-request traces) | Aggregate health vs individual request tracing — different audiences |
-| **Async Cloud Logging** | Supabase PostgREST in a fire-and-forget goroutine | Zero impact on response latency whether Supabase is up or down |
-| **Evaluation Engine** | Python script with deterministic keyword-based quality scoring | Real, reproducible cost/quality/latency comparison across providers |
-
----
-
-## Project Structure
-
-```
-.
-├── gateway/                        # Go — the entire gateway
-│   ├── main.go                     # Entrypoint: config → routes → graceful shutdown
-│   ├── config/
-│   │   ├── config.go               # Loads .env + YAML configs
-│   │   ├── providers.yaml          # Provider endpoints, models, API key env vars
-│   │   ├── routing.yaml            # Priority order + cost threshold
-│   │   └── pricing.yaml            # Per-provider token pricing (USD/1M tokens)
-│   ├── provider/
-│   │   ├── provider.go             # Provider interface (Complete, Stream)
-│   │   ├── openai.go               # OpenAI-compatible (also Groq, Cerebras, etc.)
-│   │   ├── claude.go               # Anthropic native API
-│   │   ├── gemini.go               # Google Generative AI REST API
-│   │   ├── deepseek.go             # Wraps OpenAI-compat with different base URL
-│   │   └── compat.go               # Shared OpenAI-compatible completion helper
-│   ├── resilience/
-│   │   ├── circuitbreaker.go       # Sliding-window circuit breaker (from scratch)
-│   │   ├── circuitbreaker_test.go  # Table-driven state transition tests
-│   │   ├── ratelimiter.go          # Token bucket rate limiter (from scratch)
-│   │   └── ratelimiter_test.go     # Refill math + burst tests
-│   ├── router/
-│   │   └── router.go               # Priority + cost-aware routing + circuit breaker integration
-│   ├── handlers/
-│   │   ├── chat.go                 # /v1/chat/completions (complete + SSE stream)
-│   │   └── compare.go             # /v1/compare (concurrent fan-out)
-│   ├── middleware/
-│   │   └── auth.go                 # Bearer token auth middleware
-│   └── metrics/
-│       └── metrics.go              # Prometheus counters, histograms, gauges
-│
-├── eval/
-│   ├── eval_dataset.json           # Fixed question set with expected keywords
-│   └── evaluate_models.py          # Benchmarking suite: quality, cost, latency
-│
-├── prometheus/prometheus.yml       # Scrape config
-├── grafana/provisioning/           # Datasource + dashboard provisioning
-├── docker-compose.yml              # Full stack: Gateway + Prometheus + Grafana
-├── Dockerfile                      # Multi-stage Go build
-├── Makefile                        # build / run / test / docker-up / docker-down
-└── docs/
-    └── build_plan.md               # Full design philosophy + phased build approach
+    CB --> P1("Keyless online providers")
+    CB --> P2("Free tiers: Gemini, Groq, Cerebras, OpenRouter")
+    CB --> P3("OpenAI, Claude, DeepSeek, Ollama")
 ```
 
 ---
 
 ## Quick Start
 
-### Prerequisites
-
-| Requirement | Version | Notes |
-|---|---|---|
-| **Go** | 1.25+ | For local builds |
-| **Docker & Docker Compose** | Latest | For the full stack |
-| **Python 3** | 3.10+ | Only for the evaluation engine |
-
-### 1. Clone & Configure
-
 ```bash
 git clone https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway.git
 cd OmniRoute-Multi-Provider-LLM-Gateway
-cp .env.example .env
+make run
 ```
 
-Edit `.env` with your API keys:
+Open **http://localhost:8787/ui** and try it in the Live Switchboard:
+
+1. Click **1A Seed: HTTP 429** to send a live streaming request.
+2. Click **1B Paraphrase: Rate Limit**. The L2 semantic cache answers the reworded question in milliseconds for $0.
+3. Click **Trip** on the top provider to simulate an outage, then send again to watch traffic fail over.
+4. Click **Race Models** to run every active provider at once through `/v1/compare`.
+
+### Add more providers (optional)
 
 ```bash
-# Provider API Keys
-GEMINI_API_KEY=your-gemini-key
-OPENAI_API_KEY=sk-your-openai-key
-CLAUDE_API_KEY=sk-ant-your-key
-CEREBRAS_API_KEY=your-cerebras-key
-GROQ_API_KEY=gsk-your-groq-key
-
-# Gateway
-GATEWAY_PORT=8787
-GATEWAY_API_KEY=your-gateway-auth-token
-
-# Observability (optional — gateway works without these)
-SUPABASE_URL=https://xyz.supabase.co
-SUPABASE_ANON_KEY=your-anon-jwt-key
-LANGFUSE_HOST=https://cloud.langfuse.com
-LANGFUSE_PUBLIC_KEY=pk-lf-...
-LANGFUSE_SECRET_KEY=sk-lf-...
+cp .env.example .env   # add whichever keys you have
+make doctor            # shows active providers, routing, and cache status
 ```
 
-### 2a. Run Locally
+Providers without a key are skipped at startup instead of crashing it.
 
-```bash
-make run          # builds + runs the Go binary
-```
-
-Or manually:
-
-```bash
-cd gateway && go build -o omni-router main.go && ./omni-router
-```
-
-Gateway starts on **`http://localhost:8787`**.
-
-### 2b. Run the Full Stack (Docker)
-
-```bash
-make docker-up    # Gateway + Prometheus + Grafana
-```
-
-| Service | URL |
+| Type | Environment variables |
 |---|---|
-| **Gateway** | `http://localhost:8787` |
-| **Prometheus** | `http://localhost:9090` |
-| **Grafana** | `http://localhost:3000` |
+| Free tiers (no card) | `GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY` |
+| Paid cloud | `OPENAI_API_KEY`, `CLAUDE_API_KEY`, `DEEPSEEK_API_KEY` |
+| Local | Set `ollama_local.enabled: true` in [`providers.yaml`](gateway/config/providers.yaml) |
 
-```bash
-make docker-down  # tear it all down
+---
+
+## Drop-In SDK Usage
+
+Only `base_url` and `model` change:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://localhost:8787/v1",
+    api_key="omniroute-local",  # or your GATEWAY_API_KEY
+)
+
+resp = client.chat.completions.create(
+    model="auto",  # "auto", "fastest", "cheapest", or a provider ID
+    messages=[{"role": "user", "content": "What HTTP status code means Too Many Requests?"}],
+    extra_headers={"X-OmniRoute-Tenant": "acme-prod"},
+)
+
+print(resp.choices[0].message.content)
 ```
 
-### 3. Verify
+Each response also carries an `omniroute` object with the provider used, the cache result, similarity, latency, and cost.
 
-```bash
-# Health check
-curl http://localhost:8787/healthz
-# → OK
+| Model alias | Behavior |
+|---|---|
+| `auto` | Priority order from `routing.yaml`, with failover |
+| `fastest` | Lowest live EWMA latency |
+| `cheapest` | Lowest cost per token |
 
-# Chat completion (routes to best available provider)
-curl -X POST http://localhost:8787/v1/chat/completions \
-  -H "Authorization: Bearer $GATEWAY_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"prompt": "Say hello in one sentence"}'
+---
 
-# Compare all providers (concurrent fan-out)
-curl -X POST http://localhost:8787/v1/compare \
-  -H "Authorization: Bearer $GATEWAY_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"prompt": "Explain quantum computing in one sentence."}'
+## Two-Tier Semantic Cache
 
-# SSE Streaming
-curl -N -X POST http://localhost:8787/v1/chat/completions \
-  -H "Authorization: Bearer $GATEWAY_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"prompt": "Tell me a joke", "stream": true}'
+Configured in [`cache.yaml`](gateway/config/cache.yaml).
 
-# Prometheus metrics
-curl http://localhost:8787/metrics
-```
+| Tier | How it matches | Typical latency |
+|---|---|---|
+| **L1 exact** | SHA-256 of partition + canonical messages | < 1 ms |
+| **L2 semantic** | Cosine similarity of L2-normalized embeddings ≥ threshold | ~1 to 3 ms (in memory) |
+
+- **Embedders:** a built-in local 384-dim embedder (no cost, no key), or OpenAI, Gemini, or Ollama embeddings.
+- **Storage:** in-memory by default, Redis for shared or persistent caching.
+- **Isolation:** entries are partitioned by `sha256(tenant | model | system prompt)`, so tenants and prompts never leak into each other.
+- **Fail-open:** cache lookups run under a short timeout and their own circuit breaker. If Redis or a remote embedder misbehaves, requests go straight to the LLM.
+- **Streaming:** cached answers replay as standard `chat.completion.chunk` SSE events.
+
+**Per-request headers**
+
+| Header | Purpose |
+|---|---|
+| `X-OmniRoute-Tenant: <id>` | Cache partition and rate-limit key |
+| `X-OmniRoute-Cache: bypass \| refresh` | Skip the cache, or force a fresh answer and overwrite it |
+| `X-OmniRoute-Cache-Threshold: 0.90` | Override the similarity threshold |
+| `X-OmniRoute-Strategy: fastest` | Override the routing strategy |
 
 ---
 
 ## API Reference
 
-All protected endpoints require `Authorization: Bearer <GATEWAY_API_KEY>`.
-
-### `GET /healthz`
-
-Health check. Returns `200 OK`. No auth required.
-
-### `POST /v1/chat/completions`
-
-Routes a prompt to the best available provider based on priority and cost rules.
-
-```json
-{
-  "prompt": "Your question here",
-  "stream": false
-}
-```
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `prompt` | string | ✅ | — | The user prompt |
-| `stream` | bool | ❌ | `false` | `true` for Server-Sent Events streaming |
-
-**Non-streaming response:**
-```json
-{
-  "Text": "The model's response...",
-  "InputTokens": 15,
-  "OutputTokens": 42,
-  "Cost": 0.000293,
-  "Provider": "gemini_3_6_flash"
-}
-```
-
-**Streaming response:** SSE chunks as `data: <text>\n\n`, ending with `data: [DONE]\n\n`.
-
-### `POST /v1/compare`
-
-Fans out to **all** configured providers concurrently. Returns results from each, including any errors.
-
-```json
-{
-  "prompt": "Your question here"
-}
-```
-
-**Response:**
-```json
-{
-  "results": [
-    {
-      "provider": "gemini_3_6_flash",
-      "response": { "Text": "...", "InputTokens": 10, "OutputTokens": 30, "Cost": 0.00032, "Provider": "gemini_3_6_flash" },
-      "latency": "1.234s",
-      "cost": 0.00032
-    },
-    {
-      "provider": "claude_3_haiku",
-      "error": "API returned status 429",
-      "latency": "0.5s"
-    }
-  ]
-}
-```
-
-### `GET /metrics`
-
-Prometheus-compatible. No auth required. Exposes:
-- `gateway_requests_total` — Counter by endpoint, provider, status
-- `gateway_request_duration_seconds` — Histogram of latencies
-- `gateway_circuit_state` — Gauge per provider (0=Closed, 1=Open, 2=HalfOpen)
+| Endpoint | Description |
+|---|---|
+| `POST /v1/chat/completions` | OpenAI-compatible chat, JSON or SSE streaming |
+| `POST /v1/compare` | Run one prompt on all active providers concurrently (latency, tok/s, cost) |
+| `GET /v1/models` | Model catalog: aliases plus active providers |
+| `POST /v1/embeddings` | OpenAI-compatible embeddings from the active embedder |
+| `GET /v1/status` | Circuit states, EWMA latency, pricing, cache stats |
+| `GET /v1/cache/stats` | Hit ratio, entry count, USD saved |
+| `DELETE /v1/cache` | Purge the cache (optionally `?partition=<id>`) |
+| `POST /v1/admin/circuit` | Trip or reset a circuit: `{"provider": "...", "action": "trip" \| "reset"}` |
+| `GET /healthz`, `GET /readyz` | Liveness, and readiness (at least one healthy circuit) |
+| `GET /metrics` | Prometheus metrics |
+| `GET /ui` | Embedded web UI |
 
 ---
 
-## Configuration
-
-All YAML config lives in `gateway/config/`.
-
-### `providers.yaml` — Provider Definitions
-
-```yaml
-providers:
-  gemini_3_6_flash:
-    base_url: "https://generativelanguage.googleapis.com/v1beta"
-    model: "gemini-3.6-flash"
-    type: "gemini"                  # Protocol: "openai", "gemini", or "claude"
-    api_key_env: "GEMINI_API_KEY"
-
-  cerebras_llama_8b:
-    base_url: "https://api.cerebras.ai/v1"
-    model: "llama3.1-8b"
-    type: "openai"                  # Any OpenAI-compatible endpoint
-    api_key_env: "CEREBRAS_API_KEY"
-```
-
-| `type` | Protocol | Works With |
-|---|---|---|
-| `openai` | OpenAI `/chat/completions` format | OpenAI, Groq, Cerebras, DeepSeek, Together AI, any OpenAI-compat API |
-| `gemini` | Google Generative AI REST API | Gemini models |
-| `claude` | Native Anthropic `/messages` API | Claude models via Anthropic directly |
-
-### `routing.yaml` — Priority & Cost Rules
-
-```yaml
-priorities:
-  - "gemini_3_6_flash"
-  - "cerebras_llama_8b"
-  - "groq_qwen_27b"
-  - "claude_3_haiku"
-  - "openai_gpt_4o_mini"
-cost_threshold: 0.05
-```
-
-**Routing logic:**
-1. Walk the priority list top to bottom
-2. Skip providers whose circuit breaker is **open**
-3. Skip providers whose `input_per_1m` exceeds `cost_threshold`
-4. If *no* provider passes the cost filter, fall back to the **absolute cheapest available**
-5. On failure, the circuit breaker records it — after 3 failures in 60s, that provider is temporarily bypassed for 30s
-
-### `pricing.yaml` — Token Pricing
-
-```yaml
-pricing:
-  gemini_3_6_flash:
-    input_per_1m: 0.075     # USD per 1M input tokens
-    output_per_1m: 0.30
-  cerebras_llama_8b:
-    input_per_1m: 0.10
-    output_per_1m: 0.10
-  claude_3_haiku:
-    input_per_1m: 0.25
-    output_per_1m: 1.25
-```
-
-> **Note:** Prices move fast. These are in config, not code — update `pricing.yaml` before any demo.
-
----
-
-## Evaluation Engine
-
-Prove the ROI of switching models with real numbers.
+## Deploy
 
 ```bash
-cd eval && python3 evaluate_models.py
+make docker-up     # gateway + UI + in-memory cache
+make docker-obs    # + Prometheus (:9090) and Grafana (:3000)
+make docker-full   # + Redis (:6379)
+make docker-down
 ```
 
-```
-======================================================================
-Model               Quality %   Avg Cost $    P95 Latency
-----------------------------------------------------------------------
-gemini_3_6_flash    100.0       0.000142      820.0ms
-cerebras_llama_8b   100.0       0.000085      245.0ms
-groq_qwen_27b      100.0       0.000063      312.0ms
-claude_3_haiku      100.0       0.000412      1140.0ms
-======================================================================
-```
+Ready-made configs are included for [Fly.io](fly.toml), [Render](render.yaml), and [Railway](railway.json). See the [deployment guide](docs/DEPLOYMENT.md) for those and for a VPS with Caddy.
 
-Quality = percentage of expected factual keywords present in the response, scored against a fixed dataset. See the [build plan](docs/build_plan.md#the-evaluation-engine--doing-quality-honestly) for why this method was chosen over LLM-as-judge or other approaches.
+> [!IMPORTANT]
+> Set `GATEWAY_API_KEY` before exposing OmniRoute publicly. Without it the gateway runs in open demo mode.
 
 ---
 
-## Running Tests
+## Development
 
 ```bash
-make test
-# runs: cd gateway && go test ./... -v
+make doctor   # validate configs, keys, and the routing chain
+make test     # go test -race ./...
+make eval     # quality, cost, and p95 benchmark + semantic-cache recall test
 ```
 
-Covers:
-- Circuit breaker state transitions (Closed → Open → HalfOpen → Closed)
-- Token bucket refill math and burst behavior
-- All tests run with `go test ./...` — no manual setup required
-
----
-
-## Makefile Commands
-
-| Command | Description |
-|---|---|
-| `make build` | Compile the Go binary (`gateway/omni-router`) |
-| `make run` | Build and run the gateway locally |
-| `make test` | Run all unit tests with verbose output |
-| `make docker-up` | Start full stack (Gateway + Prometheus + Grafana) |
-| `make docker-down` | Tear down Docker stack |
-| `make clean` | Remove compiled binary |
-
----
-
-## Environment Variables
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `GATEWAY_API_KEY` | ❌ | *(none)* | Bearer token for auth. If unset, auth is bypassed. |
-| `GATEWAY_PORT` | ❌ | `8787` | Port the gateway listens on |
-| `GEMINI_API_KEY` | ✅* | — | Google AI Studio key |
-| `OPENAI_API_KEY` | ✅* | — | OpenAI key |
-| `CLAUDE_API_KEY` | ✅* | — | Anthropic key |
-| `CEREBRAS_API_KEY` | ✅* | — | Cerebras key |
-| `GROQ_API_KEY` | ✅* | — | Groq key |
-| `SUPABASE_URL` | ❌ | — | Supabase project URL (cloud logging) |
-| `SUPABASE_ANON_KEY` | ❌ | — | Supabase anon JWT key |
-| `LANGFUSE_HOST` | ❌ | — | LangFuse instance URL |
-| `LANGFUSE_PUBLIC_KEY` | ❌ | — | LangFuse public key |
-| `LANGFUSE_SECRET_KEY` | ❌ | — | LangFuse secret key |
-
-> \* Only required if referenced by a provider in `providers.yaml`. Missing keys cause startup failure.
-
----
-
-## Troubleshooting
-
-| Issue | Fix |
-|---|---|
-| `missing required environment variable` on startup | Add the key to `.env` — provider in `providers.yaml` references it |
-| All requests route to cheapest provider | `cost_threshold` in `routing.yaml` is too low — increase it or set to `0` |
-| `API returned status 401` | Invalid upstream API key — check `.env` |
-| `API returned status 429` | Upstream rate limit — circuit breaker will auto-bypass after 3 failures |
-| Connection refused on `:8787` | Server not running — `make run` or `make docker-up` |
-
----
-
-## Technical Decisions Log
-
-| Decision | Rationale |
-|---|---|
-| **Go over Python** | Goroutines make fan-out cheap; lower memory; faster cold start for a hot-path gateway |
-| **No resilience libraries** | Circuit breaker = sliding-window two-pointer. Rate limiter = token bucket. Must be explainable, not imported. |
-| **LangFuse Cloud, not self-hosted** | Free tier, same traces, saves 2 Docker containers |
-| **Supabase PostgREST** | Zero-dependency HTTP logging — no SQL driver, no ORM |
-| **Config-driven pricing** | LLM prices change weekly. YAML over hardcoded constants. |
-| **Keyword-based eval scoring** | Deterministic, reproducible, defensible. LLM-as-judge is a stretch goal, not the default. |
-| **3 containers, no more** | Gateway + Prometheus + Grafana. Under 1 GB RAM. Runs on anything. |
+```
+gateway/
+├── main.go        # wiring, health probes, SIGHUP hot reload
+├── config/        # providers.yaml, routing.yaml, pricing.yaml, cache.yaml
+├── router/        # strategies, failover, EWMA latency
+├── resilience/    # circuit breaker, token bucket
+├── cache/         # L1/L2 engine, memory + Redis stores, embedders
+├── provider/      # OpenAI, Claude, Gemini, DeepSeek, keyless adapters
+├── handlers/      # HTTP endpoints
+├── middleware/    # auth, rate limit, CORS, logging, tracing
+├── metrics/       # Prometheus collectors
+└── ui/            # embedded web UI
+```
 
 ---
 
 <div align="center">
 
-**[Build Philosophy & Full Design Rationale →](docs/build_plan.md)**
-
-Built by [Nikhil Saxena](https://github.com/nikhilsaxena04)
+Built by [Nikhil Saxena](https://www.linkedin.com/in/nikhil-saxena-codes/) · [Changelog](CHANGELOG.md) · [Deployment guide](docs/DEPLOYMENT.md)
 
 </div>
