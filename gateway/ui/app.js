@@ -190,18 +190,43 @@
   );
   document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 
+  // Cross-context clipboard helper (works over both HTTPS/localhost and LAN HTTP on phones)
+  async function copyTextSafely(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to textarea fallback
+      }
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
   // --- HERO CLI COPY ---
   els.heroCliCopy.addEventListener("click", async () => {
     const txt = els.heroCliCopy.getAttribute("data-copy");
-    try {
-      await navigator.clipboard.writeText(txt);
-      els.heroCliStatus.textContent = "Copied ✓";
-      setTimeout(() => {
-        els.heroCliStatus.textContent = "Copy";
-      }, 1500);
-    } catch {
-      els.heroCliStatus.textContent = "Copied";
-    }
+    const ok = await copyTextSafely(txt);
+    els.heroCliStatus.textContent = ok ? "Copied ✓" : "Select";
+    setTimeout(() => {
+      els.heroCliStatus.textContent = "Copy";
+    }, 1500);
   });
 
   // --- TAB NAVIGATION ---
@@ -808,8 +833,8 @@ GET ${v1Base}/models`,
   });
 
   els.copyCodeBtn.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(els.codeBlock.textContent);
-    els.copyCodeBtn.textContent = "Copied ✓";
+    const ok = await copyTextSafely(els.codeBlock.textContent);
+    els.copyCodeBtn.textContent = ok ? "Copied ✓" : "Copy Wire";
     setTimeout(() => {
       els.copyCodeBtn.textContent = "Copy Wire";
     }, 1400);
@@ -924,7 +949,7 @@ GET ${v1Base}/models`,
         sub: `Pre-filled with ${v1Base}`,
         hint: "C",
         run: async () => {
-          await navigator.clipboard.writeText(buildSnippets().python);
+          await copyTextSafely(buildSnippets().python);
           logTerminal(`<span class="t-ok">[COPIED]</span> OpenAI Python SDK snippet copied to clipboard.`);
         },
       },
