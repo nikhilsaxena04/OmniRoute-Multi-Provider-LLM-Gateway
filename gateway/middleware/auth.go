@@ -1,32 +1,52 @@
 package middleware
 
 import (
+	"crypto/subtle"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
 
+func writeAuthError(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]any{
+			"message": msg,
+			"type":    "authentication_error",
+			"code":    "invalid_api_key",
+		},
+	})
+}
+
 func Auth(expectedKey string, next http.Handler) http.Handler {
+	expectedBytes := []byte(expectedKey)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// If no key is set in the environment, bypass auth (e.g. for local dev)
-		if expectedKey == "" {
+		if len(expectedBytes) == 0 {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		authHeader := r.Header.Get("Authorization")
-		if authHeader == "" {
-			http.Error(w, "Missing Authorization header", http.StatusUnauthorized)
+		token := ""
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		if authHeader != "" {
+			parts := strings.Fields(authHeader)
+			if len(parts) != 2 || !strings.EqualFold(parts[0], "bearer") {
+				writeAuthError(w, "Invalid Authorization header format (expected 'Bearer <GATEWAY_API_KEY>')")
+				return
+			}
+			token = parts[1]
+		} else if xKey := strings.TrimSpace(r.Header.Get("x-api-key")); xKey != "" {
+			token = xKey
+		}
+
+		if token == "" {
+			writeAuthError(w, "Missing Authorization header")
 			return
 		}
 
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
-			http.Error(w, "Invalid Authorization header format", http.StatusUnauthorized)
-			return
-		}
-
-		if parts[1] != expectedKey {
-			http.Error(w, "Invalid API key", http.StatusUnauthorized)
+		if subtle.ConstantTimeCompare([]byte(token), expectedBytes) != 1 {
+			writeAuthError(w, "Invalid API key")
 			return
 		}
 

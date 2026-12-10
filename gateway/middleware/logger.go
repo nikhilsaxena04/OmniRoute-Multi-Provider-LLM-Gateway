@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/nikhilsaxena04/omni-router/config"
 	"log/slog"
 	"net/http"
 	"time"
@@ -27,13 +28,13 @@ type requestLog struct {
 }
 
 // NewSupabaseLogger creates a new Supabase logger.
-// If SUPABASE_URL or SUPABASE_ANON_KEY are empty, the logger is disabled (no-ops silently).
+// If SUPABASE_URL or SUPABASE_ANON_KEY are empty or template placeholders, the logger is disabled cleanly.
 func NewSupabaseLogger(supabaseURL, anonKey string) *SupabaseLogger {
-	enabled := supabaseURL != "" && anonKey != ""
+	enabled := !config.IsPlaceholderSecret(supabaseURL) && !config.IsPlaceholderSecret(anonKey)
 	if enabled {
 		slog.Info("Supabase logging enabled", "url", supabaseURL)
 	} else {
-		slog.Warn("Supabase logging disabled (missing SUPABASE_URL or SUPABASE_ANON_KEY)")
+		slog.Info("Supabase logging disabled (optional SUPABASE_URL / SUPABASE_ANON_KEY not set)")
 	}
 	return &SupabaseLogger{
 		supabaseURL: supabaseURL,

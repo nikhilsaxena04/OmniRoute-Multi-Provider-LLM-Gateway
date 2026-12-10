@@ -10,6 +10,8 @@ import (
 
 	"crypto/rand"
 	mrand "math/rand"
+
+	"github.com/nikhilsaxena04/omni-router/config"
 )
 
 // LangfuseTracer sends trace + generation events to the LangFuse Cloud ingestion API.
@@ -22,14 +24,14 @@ type LangfuseTracer struct {
 }
 
 // NewLangfuseTracer creates a new LangFuse tracer.
-// If any of LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, or LANGFUSE_SECRET_KEY are empty,
+// If any of LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, or LANGFUSE_SECRET_KEY are empty or placeholders,
 // the tracer is disabled (no-ops silently).
 func NewLangfuseTracer(host, publicKey, secretKey string) *LangfuseTracer {
-	enabled := host != "" && publicKey != "" && secretKey != ""
+	enabled := !config.IsPlaceholderSecret(host) && !config.IsPlaceholderSecret(publicKey) && !config.IsPlaceholderSecret(secretKey)
 	if enabled {
 		slog.Info("LangFuse tracing enabled", "host", host)
 	} else {
-		slog.Warn("LangFuse tracing disabled (missing LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, or LANGFUSE_SECRET_KEY)")
+		slog.Info("LangFuse tracing disabled (optional LANGFUSE keys not set)")
 	}
 	return &LangfuseTracer{
 		host:      host,
