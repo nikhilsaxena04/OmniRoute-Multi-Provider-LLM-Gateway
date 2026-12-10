@@ -1,0 +1,23 @@
+# Two-Tier Caching Engine (L1 SHA-256 Exact + L2 Cosine Similarity Vector Cache)
+cache:
+  enabled: true
+  backend: "memory"             # "memory" (zero-container default) | "redis" (multi-replica cluster)
+  default_ttl: "24h"
+  max_entries: 5000
+  max_temperature: 0.4          # automatically bypass cache for creative high-temperature calls
+  exact_enabled: true
+  semantic_enabled: true
+  similarity_threshold: 0.78    # cosine similarity threshold in [0.0, 1.0]
+  lookup_timeout_ms: 300        # fail-open budget so cache never slows or blocks LLM traffic
+
+  embedding:
+    # "auto" uses OPENAI_API_KEY or GEMINI_API_KEY if configured, otherwise falls back
+    # seamlessly to the pure-Go zero-key `local` semantic vectorizer (<0.3ms, $0).
+    provider: "auto"            # "auto" | "local" | "openai" | "gemini" | "ollama"
+    model: "text-embedding-3-small"
+    dimensions: 384
+
+  redis:
+    addr: "localhost:6379"
+    db: 0
+    key_prefix: "omniroute:cache:"

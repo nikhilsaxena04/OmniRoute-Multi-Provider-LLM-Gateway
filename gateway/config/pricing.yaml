@@ -1,16 +1,45 @@
+# Per-Provider Token Pricing (USD per 1,000,000 tokens)
+# Used for live cost calculation, cost-threshold routing, and Semantic Cache USD-saved ROI tracking.
 pricing:
-  gemini_3_6_flash:
+  # Zero-login & benchmark profiles (modeled on real equivalent tier rates so ROI & cost comparisons remain meaningful)
+  pollinations_live:
+    input_per_1m: 0.12
+    output_per_1m: 0.48
+  velocity_wafer_8b:
+    input_per_1m: 0.06
+    output_per_1m: 0.08
+  flash_lite_v2:
     input_per_1m: 0.075
     output_per_1m: 0.30
+  frontier_reasoner:
+    input_per_1m: 0.25
+    output_per_1m: 1.25
+
+  # Free-tier & cloud providers
+  gemini_2_5_flash:
+    input_per_1m: 0.075
+    output_per_1m: 0.30
+  groq_llama_70b:
+    input_per_1m: 0.59
+    output_per_1m: 0.79
   cerebras_llama_8b:
     input_per_1m: 0.10
     output_per_1m: 0.10
-  groq_qwen_27b:
-    input_per_1m: 0.06
-    output_per_1m: 0.08
-  claude_3_haiku:
-    input_per_1m: 0.25
-    output_per_1m: 1.25
+  openrouter_free_router:
+    input_per_1m: 0.00
+    output_per_1m: 0.00
+  openrouter_llama_70b_free:
+    input_per_1m: 0.00
+    output_per_1m: 0.00
+  claude_3_5_haiku:
+    input_per_1m: 0.80
+    output_per_1m: 4.00
   openai_gpt_4o_mini:
     input_per_1m: 0.15
     output_per_1m: 0.60
+  deepseek_v3:
+    input_per_1m: 0.14
+    output_per_1m: 0.28
+  ollama_local:
+    input_per_1m: 0.00
+    output_per_1m: 0.00

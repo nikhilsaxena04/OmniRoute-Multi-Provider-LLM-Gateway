@@ -1,7 +1,37 @@
+# Routing & Rate-Limiting Policy
+# strategy: "priority" | "lowest_cost" | "lowest_latency"
+strategy: "priority"
+
+# Ordered failover chain. Unconfigured providers are automatically skipped at boot.
+# When cloud keys are present they lead; with zero keys, pollinations_live + benchmark twins lead!
 priorities:
-  - "gemini_3_6_flash"
+  - "gemini_2_5_flash"
+  - "groq_llama_70b"
   - "cerebras_llama_8b"
-  - "groq_qwen_27b"
-  - "claude_3_haiku"
+  - "openrouter_free_router"
+  - "openrouter_llama_70b_free"
+  - "claude_3_5_haiku"
   - "openai_gpt_4o_mini"
-cost_threshold: 0.05
+  - "deepseek_v3"
+  - "ollama_local"
+  - "pollinations_live"
+  - "velocity_wafer_8b"
+  - "flash_lite_v2"
+  - "frontier_reasoner"
+
+# Maximum USD per 1M input tokens before skipping to cheaper alternatives (0 = disabled).
+cost_threshold: 0
+
+# Token-bucket rate limits (requests per minute)
+client_rate_limit_rpm: 240
+client_burst: 60
+provider_rate_limit_rpm: 120
+
+# Virtual model aliases usable in OpenAI SDK `model="..."`
+aliases:
+  auto: "strategy:priority"
+  fastest: "strategy:lowest_latency"
+  cheapest: "strategy:lowest_cost"
+  gpt-4o-mini: "openai_gpt_4o_mini"
+  claude-haiku: "claude_3_5_haiku"
+  gemini-flash: "gemini_2_5_flash"
