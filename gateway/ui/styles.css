@@ -461,6 +461,10 @@ kbd {
   border-color: #141518;
 }
 
+.cta-mobile-lbl {
+  display: none;
+}
+
 .btn-capsule-cta:hover {
   opacity: 0.9;
   transform: translateY(-0.5px);
@@ -758,6 +762,10 @@ kbd {
   width: 100%;
   height: auto;
   display: block;
+}
+
+.hero-mobile-topology {
+  display: none;
 }
 
 /* Foreground Raycast Frosted Command Launcher + 3D Keycaps */
@@ -3349,8 +3357,6 @@ kbd {
     justify-content: center;
   }
   .cli-cmd-dim {
-    flex: 1;
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3361,9 +3367,18 @@ kbd {
   .tilted-glass-window {
     mask-image: none;
     -webkit-mask-image: none;
+    background: rgba(12, 15, 21, 0.92);
+    border-color: rgba(255, 255, 255, 0.11);
+  }
+  .hero-cmd-float {
+    display: none;
+  }
+  .mac-dots {
+    display: none;
   }
   .win-chrome {
-    padding: 0 10px;
+    height: 34px;
+    padding: 0 12px;
     gap: 8px;
   }
   .win-title {
@@ -3371,12 +3386,124 @@ kbd {
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
+    font-size: 10px;
   }
   .win-badge-live {
     flex-shrink: 0;
+    font-size: 9px;
   }
   .hero-graph-stage {
     padding: 12px;
+  }
+  .hero-routing-svg {
+    display: none;
+  }
+  .hero-mobile-topology {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hm-step {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #262c3a;
+    background: #11151d;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hm-step-cache {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    border-color: rgba(34, 197, 94, 0.48);
+    background: rgba(15, 29, 21, 0.92);
+  }
+  .hm-cache-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hm-step-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #f3f5f8;
+  }
+  .hm-step-sub {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    color: #8f98aa;
+  }
+  .hm-badge-hit {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #4ade80;
+  }
+  .hm-connector {
+    position: relative;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hm-conn-line {
+    width: 1.5px;
+    height: 100%;
+    background: rgba(34, 197, 94, 0.55);
+  }
+  .hm-conn-dot {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: #4ade80;
+  }
+  .hm-dot-orange {
+    background: #e85325;
+  }
+  .hm-prov-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .hm-prov-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 7px;
+    border-radius: 7px;
+    border: 1px solid #242b38;
+    background: #12161f;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9.5px;
+    color: #e6e9ef;
+    min-width: 0;
+  }
+  .hm-prov-chip span:nth-child(2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hm-prov-chip em {
+    margin-left: auto;
+    font-style: normal;
+    color: #7e8799;
+    font-size: 9px;
+    flex-shrink: 0;
+  }
+  .hm-warn-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #e85325;
+    flex-shrink: 0;
   }
   .keycap-cluster {
     display: none;
@@ -3451,21 +3578,40 @@ kbd {
     margin-bottom: 16px;
   }
   .app-titlebar {
-    height: auto;
-    min-height: 44px;
-    padding: 8px 12px;
-    flex-wrap: wrap;
+    height: 44px;
+    padding: 0 12px;
+    flex-wrap: nowrap;
     gap: 8px;
   }
+  .app-breadcrumb {
+    font-size: 11.5px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .app-top-telemetry {
-    gap: 10px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .app-search-trigger span {
+    display: none;
+  }
+  .app-search-trigger {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .app-search-trigger::before {
+    content: "⌘";
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+    color: var(--ink-2);
   }
   .app-top-telemetry .mini-kpi:nth-child(2),
   .app-top-telemetry .mini-kpi:nth-child(3) {
     display: none;
-  }
-  .app-search-trigger {
-    padding: 0 8px;
   }
   .tab-view {
     padding: 14px;
@@ -3606,11 +3752,17 @@ kbd {
   .kpi-box strong {
     font-size: 16px;
   }
-  .btn-capsule-cta span {
+  .cta-desktop-lbl,
+  .btn-capsule-cta svg {
     display: none;
   }
+  .cta-mobile-lbl {
+    display: inline;
+  }
   .btn-capsule-cta {
-    width: 34px;
-    padding: 0;
+    height: 29px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 12px;
   }
 }

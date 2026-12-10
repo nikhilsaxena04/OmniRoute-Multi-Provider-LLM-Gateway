@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/styles.css?v=29" />
+  <link rel="stylesheet" href="/ui/styles.css?v=32" />
 </head>
 <body>
   <!-- FULL-SITE LIVE NIGHT HIGHWAY CINEMA BACKDROP (FADES CALM WHEN WORKSPACE ENTERS) -->
@@ -63,7 +63,8 @@
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3 4.5L7 8L3 11.5M8.5 11.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span>Launch App</span>
+          <span class="cta-desktop-lbl">Launch App</span>
+          <span class="cta-mobile-lbl">Open</span>
         </a>
       </div>
     </div>
@@ -185,6 +186,29 @@
                   <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED · 18ms</text>
                 </g>
               </svg>
+
+              <!-- Native Mobile Vertical Topology (replaces shrunken desktop SVG on phones) -->
+              <div class="hero-mobile-topology" aria-hidden="true">
+                <div class="hm-step">
+                  <span class="hm-step-title">POST /v1/chat</span>
+                  <span class="hm-step-sub">OpenAI Wire</span>
+                </div>
+                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot"></span></div>
+                <div class="hm-step hm-step-cache">
+                  <div class="hm-cache-top">
+                    <span class="hm-step-title"><span class="ok-dot"></span> Vector Cache L2</span>
+                    <span class="hm-badge-hit">HIT &middot; 1.4ms</span>
+                  </div>
+                  <span class="hm-step-sub">cos 0.94 &middot; saved $0.00018/req</span>
+                </div>
+                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot hm-dot-orange"></span></div>
+                <div class="hm-prov-grid">
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>gemini-2.5-flash</span><em>42ms</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>gpt-4o-mini</span><em>96ms</em></div>
+                  <div class="hm-prov-chip"><span class="hm-warn-dot"></span><span>claude-3.5-haiku</span><em>110ms</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>llama-3.3-70b</span><em>18ms</em></div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -882,7 +906,7 @@
     <span class="ptr-hud" id="omniPointerHud"></span>
   </div>
 
-  <script src="/ui/bg_cinema.js?v=30"></script>
-  <script src="/ui/app.js?v=30"></script>
+  <script src="/ui/bg_cinema.js?v=32"></script>
+  <script src="/ui/app.js?v=32"></script>
 </body>
 </html>
