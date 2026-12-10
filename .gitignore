@@ -1,47 +1,56 @@
-# Binaries
+# Binaries & build artifacts
 gateway/omni-router
+gateway/omni-router-*
 *.exe
+gateway/*.test
+coverage.out
+coverage.*
 
-# Environment
+# Environment & secrets
 .env
 .env.*
+.env*.local
 !.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
 
-# IDE
+# IDE & Editors
 .vscode/
 .idea/
+*.swp
+*.swo
 
-# Local log files
+# Local log & compare output files
 *.log
 gateway/compare_logs.jsonl
-Thumbs.db
 
-# OS
+# OS metadata
 .DS_Store
 Thumbs.db
 
 # Go
 vendor/
 
-# Python
+# Python eval virtualenvs & caches
 eval/__pycache__/
 eval/*.pyc
 eval/venv/
+eval/.venv/
 eval/packages/
 
-# Docker
+# Docker & local data
 docker-compose.override.yml
-
-# Grafana data
 grafana/data/
 
-# Logs and Testing
-*.log
-coverage.out
-
-# Local temp/scratch
+# Local temp & QA scratch files
 scratch/
 .agents/scratch/
+.tmp/
+brave-qa/
+qa_*.png
 
 # Personal Docs
 learning_log.md

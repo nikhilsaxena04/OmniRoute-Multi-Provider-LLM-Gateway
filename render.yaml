@@ -4,7 +4,7 @@ services:
     name: omniroute-gateway
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /healthz
     envVars:
       - key: GATEWAY_PORT

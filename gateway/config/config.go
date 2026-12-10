@@ -252,6 +252,9 @@ func Load(providersPath, routingPath, pricingPath string) (*Config, error) {
 
 	cfg.Port = strings.TrimSpace(os.Getenv("GATEWAY_PORT"))
 	if cfg.Port == "" {
+		cfg.Port = strings.TrimSpace(os.Getenv("PORT"))
+	}
+	if cfg.Port == "" {
 		cfg.Port = "8787"
 	}
 	cfg.GatewayAPIKey = CleanEnv("GATEWAY_API_KEY")
