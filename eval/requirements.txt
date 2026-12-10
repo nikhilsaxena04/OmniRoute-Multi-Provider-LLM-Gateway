@@ -1,1 +1,1 @@
-requests>=2.31.0
+# Zero external packages required — eval/evaluate_models.py uses Python 3 stdlib only.

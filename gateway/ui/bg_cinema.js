@@ -50,9 +50,7 @@
       return v;
     }
 
-    // =========================================================================
-    // NIGHT AERIAL MULTI-LANE HIGHWAY REROUTE (SCROLL-FLOWING CINEMA BACKDROP)
-    // =========================================================================
+    // Night aerial multi-lane highway reroute shader backdrop
     vec3 renderHighway(vec2 uv, float t, float scrollFrac) {
       vec2 p = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
 

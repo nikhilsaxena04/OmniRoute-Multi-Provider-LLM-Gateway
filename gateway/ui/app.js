@@ -106,7 +106,7 @@
     return d.innerHTML;
   }
 
-  // --- AUTH HEADERS ---
+  // Request auth headers
   els.apiKeyInput.value = sessionStorage.getItem("omniroute_key") || "";
   els.apiKeyInput.addEventListener("input", () => {
     sessionStorage.setItem("omniroute_key", els.apiKeyInput.value.trim());
@@ -120,7 +120,7 @@
     return h;
   }
 
-  // --- THEME SWITCHING (OBSIDIAN <-> ARCHIVAL DAYLIGHT) ---
+  // Theme switching (obsidian <-> daylight)
   function setTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("omniroute_theme_v2", theme);
@@ -149,7 +149,7 @@
     btn.addEventListener("click", () => setTheme(btn.getAttribute("data-set-theme")));
   });
 
-  // --- SCROLL-AWARE NAVBAR SCRIM & UNIFIED 60FPS DAMPED CAPSULE MORPH ---
+  // Scroll-aware navbar scrim and continuous capsule morph progress
   const topNavWrap = document.querySelector(".top-nav-wrap");
   if (topNavWrap) {
     let navP = 0;
@@ -175,7 +175,7 @@
     topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
   }
 
-  // --- SCROLL REVEAL OBSERVER ---
+  // Scroll reveal observer
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -217,7 +217,7 @@
     return ok;
   }
 
-  // --- HERO CLI COPY ---
+  // Hero CLI copy button
   els.heroCliCopy.addEventListener("click", async () => {
     const txt = els.heroCliCopy.getAttribute("data-copy");
     const ok = await copyTextSafely(txt);
@@ -227,7 +227,7 @@
     }, 1500);
   });
 
-  // --- TAB NAVIGATION ---
+  // Tab navigation
   const tabLabels = {
     switchboard: "switchboard",
     arena: "arena-race",
@@ -260,7 +260,7 @@
     link.addEventListener("click", () => switchTab(link.getAttribute("data-jump-tab")));
   });
 
-  // --- DOCKED WIRE TERMINAL ---
+  // Docked wire terminal
   function logTerminal(htmlLine) {
     const div = document.createElement("div");
     div.className = "term-line";
@@ -286,7 +286,7 @@
     els.termCollapseBtn.textContent = collapsed ? "+" : "_";
   });
 
-  // --- LIVE STATUS SYNC ---
+  // Live status polling
   async function refreshStatus() {
     try {
       const res = await fetch("/v1/status", { headers: authHeaders() });
@@ -446,7 +446,7 @@
     }
   });
 
-  // --- THRESHOLD SLIDER & PURGE CACHE ---
+  // Threshold slider and cache purge action
   els.tauSlider.addEventListener("input", () => {
     els.tauVal.textContent = parseFloat(els.tauSlider.value).toFixed(2);
     els.graphCacheMeta.textContent = `tau=${els.tauVal.textContent} (applied live via X-OmniRoute-Cache-Threshold)`;
@@ -460,7 +460,7 @@
   }
   els.purgeCacheBtn.addEventListener("click", purgeCache);
 
-  // --- PROMPT & STREAM EXECUTION ---
+  // Prompt and stream execution
   document.querySelectorAll(".exp-pill[data-prompt]").forEach((btn) => {
     btn.addEventListener("click", () => {
       els.promptInput.value = btn.getAttribute("data-prompt");
@@ -652,7 +652,7 @@
     dispatchChat();
   });
 
-  // --- TAB 2: ARENA RACE (/v1/compare) ---
+  // Tab 2: Arena race (/v1/compare)
   async function runArena() {
     const prompt = els.arenaPromptInput.value.trim();
     if (!prompt) return;
@@ -733,7 +733,7 @@
     runArena();
   });
 
-  // --- SVG DUAL-LINE SPARKLINE ---
+  // Dual-line SVG sparkline
   function renderSparkline() {
     const svg = els.telemetrySparkline;
     if (!svg) return;
@@ -761,7 +761,7 @@
     `;
   }
 
-  // --- TAB 5: SDK SNIPPETS ---
+  // Tab 5: SDK snippets
   function buildSnippets() {
     const k = els.apiKeyInput.value.trim() || "omniroute-local";
     return {
@@ -838,7 +838,7 @@ GET ${v1Base}/models`,
     }, 1400);
   });
 
-  // --- INTERACTIVE ROTATING DUAL-VIEW CACHE TILE (Pipeline <-> 2D Vector Projection) ---
+  // Dual-view cache tile (Pipeline <-> 2D Vector Projection)
   function initCachePipelineViz() {
     const card = document.getElementById("bentoCacheCard");
     const tabs = document.querySelectorAll(".tile-tab[data-cache-view]");
@@ -912,7 +912,7 @@ GET ${v1Base}/models`,
     }, 4500);
   }
 
-  // --- COMMAND PALETTE ---
+  // Command palette
   let cmdIndex = 0;
 
   function buildCommands() {
@@ -1140,7 +1140,7 @@ GET ${v1Base}/models`,
     if (e.key === "5") switchTab("sdk");
   });
 
-  // --- BESPOKE ZERO-LAG MACHINED SVG POINTER ---
+  // Custom SVG pointer (fine-pointer devices)
   function initCustomCursor() {
     const finePointer = window.matchMedia("(pointer: fine)").matches;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -1,12 +1,11 @@
 # OmniRoute Provider Catalog
-# ---------------------------------------------------------------------------
 # Plug-and-Play Boot Rule:
 #   - Providers with `auth_required: false` work IMMEDIATELY with zero login.
 #   - Cloud providers activate automatically as soon as their `api_key_env`
 #     is set in `.env` (unconfigured keys are skipped cleanly, never crashing startup).
 
 providers:
-  # === 1. Zero-Login Live Online & Always-On Benchmark Models (Work Out-of-the-Box!) ===
+  # 1. Zero-login & benchmark models (enabled immediately at startup)
 
   pollinations_live:
     base_url: "https://text.pollinations.ai/openai"
@@ -41,7 +40,7 @@ providers:
     simulated_latency_ms: 185
     description: "Structured systems & architecture reasoning benchmark twin (~185ms)"
 
-  # === 2. Free-Tier Cloud APIs (No Credit Card Needed — Auto-Activate When Key Set) ===
+  # 2. Free-tier cloud APIs (activate when API key env var is set)
 
   gemini_2_5_flash:
     base_url: "https://generativelanguage.googleapis.com/v1beta"
@@ -83,7 +82,7 @@ providers:
     tier: "free-tier"
     description: "OpenRouter Llama 3.3 70B Instruct (:free tier)"
 
-  # === 3. Production Paid Cloud APIs (Auto-Activate When Key Set) ===
+  # 3. Paid cloud APIs (activate when API key env var is set)
 
   claude_3_5_haiku:
     base_url: "https://api.anthropic.com/v1"
@@ -110,7 +109,7 @@ providers:
     tier: "cloud"
     description: "DeepSeek V3 Chat"
 
-  # === 4. Local Self-Hosted Ollama / vLLM (Flip `enabled: true` when Ollama is running) ===
+  # 4. Local self-hosted Ollama / vLLM (set `enabled: true` when running locally)
 
   ollama_local:
     base_url: "http://localhost:11434/v1"

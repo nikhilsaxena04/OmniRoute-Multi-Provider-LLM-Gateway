@@ -52,6 +52,14 @@ scratch/
 brave-qa/
 qa_*.png
 
+# Static analysis & tooling caches
+.scannerwork/
+.sonarqube/
+.semgrep/
+semgrep.sarif
+.knip.cache/
+node_modules/
+
 # Personal Docs
 learning_log.md
 interview*.md

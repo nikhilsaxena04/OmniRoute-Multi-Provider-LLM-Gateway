@@ -1,8 +1,4 @@
-/* ==========================================================================
-   OMNIROUTE SWITCHBOARD DESIGN SYSTEM
-   Fonts: Space Grotesk + IBM Plex Sans + JetBrains Mono
-   Palette: Obsidian Dark + Daylight Alabaster + Vermilion + Emerald
-   ========================================================================== */
+/* OmniRoute Switchboard design tokens (Obsidian & Daylight palettes) */
 
 :root,
 [data-theme="obsidian"] {
@@ -168,7 +164,7 @@ button {
   display: none !important;
 }
 
-/* --- SCROLL REVEAL MOTION --- */
+/* Scroll reveal transitions */
 .reveal {
   opacity: 0;
   transform: translateY(18px);
@@ -188,7 +184,7 @@ button {
   }
 }
 
-/* --- STATUS DOTS & KEYCAPS --- */
+/* Status indicators & keyboard badges */
 .status-dot,
 .ok-dot {
   width: 7px;
@@ -219,7 +215,7 @@ kbd {
   font-weight: 600;
 }
 
-/* --- FLOATING CAPSULE NAVBAR + TOP SCROLL SCRIM --- */
+/* Floating capsule navbar and top scroll scrim */
 .top-nav-wrap {
   --nav-p: 0;
   position: fixed;
@@ -460,9 +456,7 @@ kbd {
   opacity: 0.88;
 }
 
-/* ==========================================================================
-   FULL-SITE SCROLL-FLOWING HIGHWAY CINEMA BACKDROP
-   ========================================================================== */
+/* Full-site highway cinema backdrop */
 .site-cinema-canvas {
   position: fixed;
   inset: 0;
@@ -502,9 +496,7 @@ kbd {
   transition: background-color 0.28s ease;
 }
 
-/* ==========================================================================
-   SECTION 1: 3D-TILTED HERO STAGE
-   ========================================================================== */
+/* Hero stage */
 .hero-stage {
   position: relative;
   z-index: 1;
@@ -641,7 +633,7 @@ kbd {
   font-weight: 500;
 }
 
-/* --- 3D PERSPECTIVE TILTED WINDOW (FLATTENS ON HOVER) --- */
+/* 3D perspective window (flattens on hover) */
 .tilt-scene {
   position: relative;
   perspective: 1600px;
@@ -825,9 +817,7 @@ kbd {
   font-weight: 600;
 }
 
-/* ==========================================================================
-   SECTION 2: ARCHITECTURE INSTRUMENT CHASSIS
-   ========================================================================== */
+/* Architecture chassis section */
 .bento-section {
   position: relative;
   z-index: 1;
@@ -1464,9 +1454,7 @@ kbd {
   font-weight: 600;
 }
 
-/* ==========================================================================
-   SECTION 3: FULL INTERACTIVE LIVE DESKTOP APPLICATION CONSOLE
-   ========================================================================== */
+/* Interactive workspace console */
 .console-section {
   position: relative;
   z-index: 1;
@@ -1842,7 +1830,7 @@ kbd {
   cursor: wait;
 }
 
-/* === TAB 1: LIVE SWITCHBOARD ROUTING GRAPH + STUDIO === */
+/* Tab 1: Switchboard & prompt studio */
 .switchboard-split {
   display: grid;
   grid-template-columns: 0.96fr 1.14fr;
@@ -2199,7 +2187,7 @@ kbd {
   gap: 12px;
 }
 
-/* === TAB 2: ARENA RACE === */
+/* Tab 2: Arena race */
 .raycast-cmd-bar {
   display: flex;
   align-items: center;
@@ -2338,7 +2326,7 @@ kbd {
   color: var(--ink-3);
 }
 
-/* === TAB 3: SEMANTIC CACHE LAB === */
+/* Tab 3: Semantic cache lab */
 .cache-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2465,7 +2453,7 @@ kbd {
   font-size: 11.5px;
 }
 
-/* === TAB 4: CIRCUITS === */
+/* Tab 4: Circuits & provider ops */
 .circuits-table {
   display: flex;
   flex-direction: column;
@@ -2509,7 +2497,7 @@ kbd {
   color: var(--ink-3);
 }
 
-/* === TAB 5: SDK WIRE === */
+/* Tab 5: SDK wire */
 .sdk-split {
   display: grid;
   grid-template-columns: 1.4fr 0.8fr;
@@ -2596,7 +2584,7 @@ kbd {
   color: var(--vermilion);
 }
 
-/* === DOCKED REAL TERMINAL DRAWER (FULL OBSIDIAN + ARCHIVAL DAYLIGHT) === */
+/* Docked wire terminal drawer */
 .terminal-drawer {
   border-top: 1px solid var(--term-border);
   background: var(--term-bg);
@@ -2667,7 +2655,7 @@ kbd {
 [data-theme="daylight"] .t-warn { color: #b45309; }
 [data-theme="daylight"] .t-err { color: #b91c1c; }
 
-/* === MINIMAL CENTER-ALIGNED EDITORIAL FOOTER === */
+/* Center-aligned footer */
 .site-footer {
   position: relative;
   z-index: 1;
@@ -2764,7 +2752,7 @@ kbd {
   font-weight: 500;
 }
 
-/* === COMMAND PALETTE MODAL === */
+/* Command palette modal */
 .cmdk-backdrop {
   position: fixed;
   inset: 0;
@@ -3008,7 +2996,7 @@ kbd {
   gap: 12px;
 }
 
-/* === BESPOKE MACHINED SVG POINTER (Zero-Lag, Figma / Linear / CAD Precision) === */
+/* Custom SVG pointer (desktop fine-pointer devices only) */
 @media (pointer: fine) {
   body.has-custom-cursor,
   body.has-custom-cursor a,
@@ -3163,7 +3151,7 @@ kbd {
   max-width: 100%;
 }
 
-/* === RESPONSIVE BREAKPOINTS (<= 1040px / <= 768px / <= 460px) === */
+/* Responsive breakpoints (<= 1040px / <= 768px / <= 460px) */
 @media (hover: none), (pointer: coarse) {
   .snav-item kbd,
   .sidebar-cmd-btn,
