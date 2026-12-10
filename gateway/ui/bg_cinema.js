@@ -294,11 +294,17 @@
       return Math.max(0, Math.min(1, (window.scrollY - fadeStart) / Math.max(fadeEnd - fadeStart, 260)));
     }
 
+    const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.4);
+      // Adaptive pixel budget: 60fps silky-smooth & battery-friendly on mobile phones
+      const mobile = window.innerWidth < 768 || coarsePointer;
+      const dprCap = mobile ? 0.82 : 1.4;
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       const w = Math.max(320, Math.floor(window.innerWidth * dpr));
       const h = Math.max(240, Math.floor(window.innerHeight * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
+      const heightJump = Math.abs(canvas.height - h);
+      if (canvas.width !== w || (!mobile && canvas.height !== h) || heightJump > 90) {
         canvas.width = w;
         canvas.height = h;
         gl.viewport(0, 0, w, h);

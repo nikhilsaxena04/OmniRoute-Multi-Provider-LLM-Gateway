@@ -95,14 +95,22 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--ink);
-  transition: background-color 0.28s ease, color 0.22s ease;
   font-family: "IBM Plex Sans", "Avenir Next", "Helvetica Neue", sans-serif;
   font-size: 14.5px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-  transition: background 0.25s ease, color 0.25s ease;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.28s ease, color 0.22s ease;
   scrollbar-color: var(--border-hi) transparent;
+}
+
+a,
+button,
+select,
+input,
+textarea {
+  touch-action: manipulation;
 }
 
 /* Sleek native-dark & daylight custom scrollbars everywhere */
@@ -491,6 +499,7 @@ kbd {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100lvh;
   display: block;
   pointer-events: none;
   z-index: 0;
@@ -3159,7 +3168,17 @@ kbd {
   opacity: 0 !important;
 }
 
-/* === RESPONSIVE === */
+/* === RESPONSIVE: TABLET & YC '26 MOBILE POLISH (<= 1040px / <= 768px / <= 460px) === */
+@media (hover: none), (pointer: coarse) {
+  .snav-item kbd,
+  .sidebar-cmd-btn,
+  #sendChatBtn kbd,
+  .cmdk-foot-keys,
+  .app-search-trigger kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 1040px) {
   .hero-container,
   .arch-grid,
@@ -3186,14 +3205,47 @@ kbd {
   }
   .app-shell {
     grid-template-columns: 1fr;
+    min-height: 0;
   }
   .app-sidebar {
     border-right: 0;
     border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .sidebar-brand,
+  .sidebar-footer {
+    display: none;
   }
   .sidebar-nav {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    gap: 6px;
+    padding: 2px 0;
+  }
+  .sidebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .snav-item {
+    flex-shrink: 0;
+    height: 36px;
+    padding: 0 12px;
+    scroll-snap-align: center;
+  }
+  .snav-item.active::before {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 2px;
+    border-radius: 2px;
   }
   .nav-links {
     display: none;
@@ -3201,11 +3253,278 @@ kbd {
   .cache-kpi-strip {
     grid-template-columns: repeat(2, 1fr);
   }
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 32px;
-  }
   .circuit-op-row {
     grid-template-columns: 1fr auto;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Zero-jank mobile compositing: keep blur light on navbar, frosted solid fill on scrolling cards */
+  .arch-chassis,
+  .desktop-app {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(11, 13, 18, 0.94);
+  }
+  [data-theme="daylight"] .arch-chassis,
+  [data-theme="daylight"] .desktop-app {
+    background: rgba(250, 248, 243, 0.97);
+  }
+  .top-nav-wrap {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
+  }
+  .top-nav-capsule {
+    max-width: 100%;
+    height: 48px;
+    padding: 0 8px 0 12px;
+    border-radius: 13px;
+    gap: 8px;
+  }
+  .top-nav-wrap.is-scrolled .top-nav-capsule {
+    height: 44px;
+  }
+  .brand-name {
+    font-size: 13.5px;
+  }
+
+  /* Hero mobile ergonomics */
+  .hero-stage {
+    min-height: 0;
+    padding: 86px 16px 44px;
+  }
+  .hero-container {
+    gap: 28px;
+  }
+  .hero-title {
+    font-size: clamp(32px, 9.5vw, 44px);
+    margin-bottom: 14px;
+  }
+  .hero-sub {
+    font-size: 14.5px;
+    margin-bottom: 22px;
+  }
+  .hero-cta-row {
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .btn-solid-white.btn-lg,
+  .cli-copy-pill {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 42px;
+  }
+  .btn-solid-white.btn-lg {
+    justify-content: center;
+  }
+  .cli-cmd-dim {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tilt-scene {
+    padding: 0;
+  }
+  .tilted-glass-window {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .win-chrome {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .win-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .win-badge-live {
+    flex-shrink: 0;
+  }
+  .hero-graph-stage {
+    padding: 12px;
+  }
+  .keycap-cluster {
+    display: none;
+  }
+
+  /* Architectural Chassis compact rhythm */
+  .bento-section {
+    padding: 28px 16px 40px;
+  }
+  .arch-chamber {
+    padding: 22px 18px;
+    gap: 16px;
+  }
+  .arch-title-block h3 {
+    font-size: 18px;
+  }
+  .waterfall-panel {
+    padding: 12px;
+  }
+  .wf-ruler,
+  .wf-row {
+    grid-template-columns: minmax(98px, 1fr) 1fr 64px;
+    gap: 8px;
+  }
+  .wf-hop-line {
+    padding-left: 0;
+  }
+  .window-caption {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .sdk-swap-strip {
+    font-size: 10.5px;
+  }
+  .swap-line {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .cache-stages {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .c-arrow {
+    display: none;
+  }
+  .ctrace-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+  }
+  .ctrace-query {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+  .speed-line {
+    grid-template-columns: 88px 1fr 82px;
+    font-size: 10px;
+  }
+
+  /* Live Switchboard Mobile App Workspace */
+  .console-section {
+    padding: 40px 14px 72px;
+  }
+  .console-intro {
+    margin-bottom: 16px;
+  }
+  .app-titlebar {
+    height: auto;
+    min-height: 44px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app-top-telemetry {
+    gap: 10px;
+  }
+  .app-top-telemetry .mini-kpi:nth-child(2),
+  .app-top-telemetry .mini-kpi:nth-child(3) {
+    display: none;
+  }
+  .app-search-trigger {
+    padding: 0 8px;
+  }
+  .tab-view {
+    padding: 14px;
+  }
+  .sb-graph-panel,
+  .sb-studio-panel,
+  .arena-left,
+  .arena-right {
+    padding: 14px;
+  }
+  .studio-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .studio-controls select {
+    width: 100%;
+    height: 40px;
+    font-size: 13px;
+  }
+  .inline-check {
+    grid-column: 1 / -1;
+    padding: 4px 0;
+  }
+  .studio-controls .btn-vermilion {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+    height: 42px;
+    margin-left: 0;
+  }
+  /* Prevent iOS Safari auto-zoom on inputs (<16px triggers zoom) */
+  input[type="text"],
+  input[type="password"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .raycast-cmd-bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+  }
+  .cmd-search-ico {
+    display: none;
+  }
+  .raycast-cmd-bar input {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .raycast-cmd-bar .btn-vermilion {
+    flex: 1;
+    justify-content: center;
+  }
+  .hit-log-row {
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+  }
+  .arena-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .graph-stat-strip strong {
+    font-size: 13px;
+  }
+  .cmdk-backdrop {
+    padding-top: max(6vh, 24px);
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .cmdk-box {
+    width: 100%;
+    max-height: 82dvh;
+  }
+  .site-footer {
+    padding: 16px 16px calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 460px) {
+  .wf-ruler,
+  .wf-row {
+    grid-template-columns: 1fr auto;
+  }
+  .wf-ticks,
+  .wf-track {
+    display: none;
+  }
+  .cache-kpi-strip {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kpi-box {
+    padding: 12px;
+  }
+  .kpi-box strong {
+    font-size: 16px;
+  }
+  .btn-capsule-cta span {
+    display: none;
+  }
+  .btn-capsule-cta {
+    width: 34px;
+    padding: 0;
   }
 }

@@ -124,6 +124,10 @@
   function setTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("omniroute_theme_v2", theme);
+    const metaTheme = document.getElementById("metaThemeColor");
+    if (metaTheme) {
+      metaTheme.setAttribute("content", theme === "daylight" ? "#f5f2ea" : "#07080a");
+    }
     if (els.topThemeBtn) {
       const nextLabel = theme === "obsidian" ? "Switch to Archival Daylight" : "Switch to Obsidian Dark";
       els.topThemeBtn.setAttribute("title", nextLabel);
@@ -214,7 +218,11 @@
     activeTab = tab;
     els.activeBreadcrumb.textContent = tabLabels[tab];
     document.querySelectorAll(".snav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-tab") === tab);
+      const active = btn.getAttribute("data-tab") === tab;
+      btn.classList.toggle("active", active);
+      if (active && window.innerWidth <= 1040 && btn.scrollIntoView) {
+        btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
     });
     document.querySelectorAll(".tab-view").forEach((view) => {
       view.classList.toggle("active", view.id === `view-${tab}`);
