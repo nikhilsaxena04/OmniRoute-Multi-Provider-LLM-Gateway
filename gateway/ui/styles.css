@@ -1908,7 +1908,7 @@ kbd {
   background: var(--vermilion);
 }
 
-/* Orthogonal circuit tree branches */
+/* Curved circuit tree branches */
 .tree-branches {
   position: relative;
   margin-left: 20px;
@@ -1917,16 +1917,6 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 9px;
-}
-
-.tree-branches::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 22px;
-  width: 2px;
-  background: var(--vermilion);
 }
 
 .prov-branch-row {
@@ -1945,11 +1935,19 @@ kbd {
 .prov-branch-row::before {
   content: "";
   position: absolute;
-  left: -20px;
-  top: 50%;
+  left: -21px;
+  top: calc(-100% - 10px);
   width: 20px;
-  height: 2px;
-  background: var(--vermilion);
+  height: calc(150% + 10px);
+  border-left: 2px solid var(--vermilion);
+  border-bottom: 2px solid var(--vermilion);
+  border-bottom-left-radius: 12px;
+  pointer-events: none;
+}
+
+.prov-branch-row:first-child::before {
+  top: -11px;
+  height: calc(50% + 11px);
 }
 
 .prov-branch-row.is-open {
@@ -3589,8 +3587,9 @@ kbd {
     padding-left: 12px;
   }
   .prov-branch-row::before {
-    left: -12px;
+    left: -13px;
     width: 12px;
+    border-bottom-left-radius: 9px;
   }
   .prov-branch-row {
     flex-wrap: nowrap;
