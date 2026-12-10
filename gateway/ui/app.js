@@ -914,7 +914,7 @@ GET ${v1Base}/models`,
     }, 4500);
   }
 
-  // --- RAYCAST × LINEAR ⌘K COMMAND PALETTE ---
+  // --- COMMAND PALETTE ---
   let cmdIndex = 0;
 
   function buildCommands() {

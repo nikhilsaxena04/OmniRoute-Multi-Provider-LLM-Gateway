@@ -1,12 +1,7 @@
 /* ==========================================================================
-   OMNIROUTE FLAGSHIP DESIGN SYSTEM
-   Fusion: Linear (Obsidian ladder, 1px specular rims, 3D perspective hero)
-         + Raycast Pro (Frosted command bar, sculpted keycaps, docked terminal)
-         + Archival Daylight Studio (Warm alabaster #F5F2EA + Live Routing Graph)
-   Design Constraints:
-     - Fonts: Space Grotesk + IBM Plex Sans + JetBrains Mono
-     - Hard 1px specular hairline borders only
-     - Warm obsidian + vermilion + emerald + archival daylight palette
+   OMNIROUTE SWITCHBOARD DESIGN SYSTEM
+   Fonts: Space Grotesk + IBM Plex Sans + JetBrains Mono
+   Palette: Obsidian Dark + Daylight Alabaster + Vermilion + Emerald
    ========================================================================== */
 
 :root,
@@ -224,7 +219,7 @@ kbd {
   font-weight: 600;
 }
 
-/* --- FLOATING RAYCAST-STYLE FROSTED GLASS CAPSULE NAVBAR + TOP SCROLL SCRIM --- */
+/* --- FLOATING CAPSULE NAVBAR + TOP SCROLL SCRIM --- */
 .top-nav-wrap {
   --nav-p: 0;
   position: fixed;
@@ -676,7 +671,7 @@ kbd {
   font-weight: 500;
 }
 
-/* --- 3D PERSPECTIVE TILTED WINDOW (REFINED LINEAR RESTRAINT -> FLAT ON HOVER) --- */
+/* --- 3D PERSPECTIVE TILTED WINDOW (FLATTENS ON HOVER) --- */
 .tilt-scene {
   position: relative;
   perspective: 1600px;
@@ -768,7 +763,7 @@ kbd {
   display: none;
 }
 
-/* Foreground Raycast Frosted Command Launcher + 3D Keycaps */
+/* Foreground Frosted Command Launcher + Keycaps */
 .hero-cmd-float {
   position: absolute;
   left: 0;
@@ -861,7 +856,7 @@ kbd {
 }
 
 /* ==========================================================================
-   SECTION 2: YC 26 UNIFIED ARCHITECTURAL INSTRUMENT CHASSIS
+   SECTION 2: ARCHITECTURE INSTRUMENT CHASSIS
    ========================================================================== */
 .bento-section {
   position: relative;
@@ -1955,7 +1950,7 @@ kbd {
   background: var(--vermilion);
 }
 
-/* Orthogonal terracotta circuit tree branches (Design 2 signature!) */
+/* Orthogonal circuit tree branches */
 .tree-branches {
   position: relative;
   margin-left: 20px;
@@ -2799,7 +2794,7 @@ kbd {
   font-weight: 500;
 }
 
-/* === FLOATING RAYCAST × LINEAR ⌘K COMMAND PALETTE === */
+/* === COMMAND PALETTE MODAL === */
 .cmdk-backdrop {
   position: fixed;
   inset: 0;
@@ -3198,7 +3193,7 @@ kbd {
   max-width: 100%;
 }
 
-/* === RESPONSIVE: TABLET & YC '26 MOBILE POLISH (<= 1040px / <= 768px / <= 460px) === */
+/* === RESPONSIVE BREAKPOINTS (<= 1040px / <= 768px / <= 460px) === */
 @media (hover: none), (pointer: coarse) {
   .snav-item kbd,
   .sidebar-cmd-btn,
