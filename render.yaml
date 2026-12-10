@@ -1,0 +1,20 @@
+# Render.com Blueprint (1-Click Deploy from GitHub)
+services:
+  - type: web
+    name: omniroute-gateway
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: GATEWAY_PORT
+        value: "8787"
+      - key: UI_ENABLED
+        value: "true"
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: CACHE_BACKEND
+        value: "memory"
+      - key: GATEWAY_API_KEY
+        generateValue: true
+

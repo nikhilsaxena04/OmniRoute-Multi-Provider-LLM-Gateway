@@ -1,22 +1,42 @@
 [
   {
     "question": "What is the time complexity of binary search?",
+    "paraphrase": "Explain the Big-O running time of binary search.",
     "expected_keywords": ["log n", "logarithmic"]
   },
   {
     "question": "What HTTP status code means 'Too Many Requests'?",
+    "paraphrase": "Which HTTP code is returned for rate limiting / too many requests?",
     "expected_keywords": ["429"]
   },
   {
     "question": "Who was the first president of the United States?",
+    "paraphrase": "Name the first president of the USA.",
     "expected_keywords": ["george washington"]
   },
   {
     "question": "What is the capital of France?",
+    "paraphrase": "Which city is the French capital?",
     "expected_keywords": ["paris"]
   },
   {
     "question": "What does SQL stand for?",
+    "paraphrase": "Give the full meaning of the acronym SQL.",
     "expected_keywords": ["structured query language"]
+  },
+  {
+    "question": "What does ACID stand for in database transactions?",
+    "paraphrase": "Define ACID properties in a relational database transaction.",
+    "expected_keywords": ["atomicity", "consistency", "isolation", "durability"]
+  },
+  {
+    "question": "Explain the CAP theorem in distributed systems.",
+    "paraphrase": "What trade-off does the distributed CAP theorem describe?",
+    "expected_keywords": ["consistency", "availability", "partition"]
+  },
+  {
+    "question": "How does a token bucket rate limiter work?",
+    "paraphrase": "Describe token bucket burst and refill rate limiting.",
+    "expected_keywords": ["token", "capacity"]
   }
 ]
