@@ -17,7 +17,7 @@ Point any OpenAI SDK at OmniRoute and it routes to any provider, reroutes around
 
 ---
 
-## Why
+## Why This Exists
 
 When you depend on one LLM vendor, their rate limits, regional outages, and token bill become your incidents. OmniRoute sits between your app and every provider:
 
