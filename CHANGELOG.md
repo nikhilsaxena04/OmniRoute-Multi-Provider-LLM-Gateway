@@ -2,30 +2,30 @@
 
 All notable changes to OmniRoute are documented in this file.
 
-## [1.0.0] - 2026-12-10
+## [1.0.0] - 2026-12-11
+
 ### Added
-- **Two-Tier Semantic Caching Engine (`gateway/cache/`)**:
-  - **L1 Exact Cache**: Sub-millisecond SHA-256 lookup over canonicalized messages and partition metadata at $0 embedding cost.
-  - **L2 Semantic Vector Cache**: Partition-isolated (`tenant_id` + `model_scope` + `system_prompt_hash`) cosine similarity search over L2-normalized `[]float32` vectors, with instant SSE chunk replay on streaming cache hits.
-  - **Zero-Key + Cloud Embedders**: Built-in pure-Go `LocalSemanticEmbedder` (384-dim stemmed/concept/co-occurrence/n-gram feature hashing, `<0.3ms`, $0) plus auto-upgrading `OpenAIEmbedder` (OpenAI / Ollama `/v1/embeddings`) and `GeminiEmbedder` (`text-embedding-004`).
-  - **Pluggable Cache Stores**: Default zero-container Go LRU+TTL `MemoryStore` and zero-dependency RESP2 `RedisStore` for multi-replica clusters.
-- **100% OpenAI SDK Drop-In Protocol**:
-  - Upgraded `POST /v1/chat/completions` to accept standard OpenAI `messages[]` (including multimodal text content arrays, system prompts, temperature, max_tokens, stop) alongside legacy `{"prompt": "..."}` payloads.
-  - Emits standard OpenAI `chat.completion` JSON and `chat.completion.chunk` SSE frames, plus `X-OmniRoute-*` telemetry headers (`Provider`, `Model`, `Cache`, `Cache-Similarity`, `Cost-USD`, `Cost-Saved-USD`, `Failover-Count`, `Latency-Ms`).
-  - Added `GET /v1/models` (including virtual aliases `auto`, `fastest`, `cheapest`), `POST /v1/embeddings`, `GET /readyz`, `GET /v1/status`, `GET|DELETE /v1/cache`, and `POST /v1/admin/circuit`.
+- **Two-Tier Semantic Cache (`gateway/cache/`)**:
+  - **L1 Exact Cache:** Sub-millisecond SHA-256 lookup over partitioned `(tenant, model_scope, system_prompt_hash, canonical_messages)`.
+  - **L2 Semantic Vector Cache:** Cosine similarity lookup over L2-normalized `float32` vectors with instant `chat.completion.chunk` SSE replay on streaming cache hits.
+  - **Pluggable Embedders & Stores:** Built-in zero-key 384-dim `LocalSemanticEmbedder`, auto-upgrading `OpenAIEmbedder` and `GeminiEmbedder`, pure-Go `MemoryStore` (LRU + TTL), and zero-dependency RESP2 `RedisStore`.
+- **OpenAI SDK Compatibility**:
+  - `POST /v1/chat/completions` accepts standard OpenAI `messages[]` (including multimodal text arrays, system prompts, `temperature`, `max_tokens`, `stop`) alongside legacy `{"prompt": "..."}` payloads.
+  - Added `GET /v1/models` (`auto`, `fastest`, `cheapest` + active providers), `POST /v1/embeddings`, `GET /readyz`, `GET /v1/status`, `GET|DELETE /v1/cache`, `DELETE /v1/cache`, and `POST /v1/admin/circuit`.
+  - Emits `X-OmniRoute-*` headers (`Provider`, `Model`, `Cache`, `Cache-Similarity`, `Cost-USD`, `Cost-Saved-USD`, `Failover-Count`, `Latency-Ms`).
 - **Embedded Switchboard Web UI (`gateway/ui/`)**:
-  - Zero-container, zero-Node static control plane embedded via `//go:embed` at `/` and `/ui` featuring live circuit-breaker telemetry, one-click chaos circuit tripping, semantic cache paraphrase experiments, concurrent `/v1/compare` latency race visualization, and pre-filled SDK snippets.
-- **Zero-Login Online & Free-Tier Model Catalog**:
-  - Out-of-the-box zero-key startup via live `pollinations_live` OpenAI-compatible inference + three distinct benchmark twin engines (`velocity_wafer_8b`, `flash_lite_v2`, `frontier_reasoner`), with automatic activation of Gemini, Groq, Cerebras, OpenRouter `:free`, Claude, OpenAI, DeepSeek, and Ollama as soon as keys are set.
-- **CLI Doctor & Turnkey Cloud Deployments**:
-  - Added `./omni-router --doctor` readiness verifier, `SIGHUP` zero-downtime routing/pricing reload, modular Docker Compose profiles (`observability`, `cache`, `full`), and turnkey `fly.toml`, `render.yaml`, `railway.json`, and `docs/DEPLOYMENT.md`.
+  - Embedded via `//go:embed` at `/` and `/ui` with live circuit-breaker telemetry, one-click circuit trip/reset testing, semantic cache pipeline & cosine projection views, concurrent `/v1/compare` latency racing, pre-filled SDK snippets, Obsidian/Daylight theming, and responsive mobile layouts with LAN non-HTTPS clipboard support and `no-store` reload headers.
+- **Keyless Demo & Cloud Free-Tier Config**:
+  - Pre-wired keyless endpoint (`pollinations_live`) and benchmark twins in `gateway/config/providers.yaml`, plus automatic activation for Gemini, Groq, Cerebras, OpenRouter (`:free`), OpenAI, Claude, DeepSeek, and Ollama when configured.
+- **Operational CLI & Deployment**:
+  - Added `--doctor` config readiness check, `SIGHUP` hot-reload for routing & pricing YAML, PaaS `PORT` fallback, Docker Compose profiles (`observability`, `cache`, `full`), `render.yaml` (`plan: free`), `fly.toml`, `railway.json`, and `docs/DEPLOYMENT.md`.
 
 ### Fixed
-- **Real In-Request Automatic Failover**: Router now loops across healthy candidate providers on retryable upstream failures (`429`, `402`, `5xx`, timeouts) instead of returning HTTP 500 on the first provider error, including pre-first-chunk failover for SSE streams.
-- **Half-Open Circuit Breaker Leak**: Added read-only `CanAttempt()` check before cost/rate filtering and `ReleaseProbe()` on aborted requests so skipped providers never deadlock in `HALF_OPEN`.
-- **Claude & Gemini Native SSE Streaming**: Implemented native streaming for Anthropic Messages SSE and Gemini `:streamGenerateContent?alt=sse`, moved channel close ownership to `Router.ExecuteStream`, and switched Gemini auth from URL query `?key=` to `x-goog-api-key` header.
-- **Wired Token Bucket Rate Limiters**: Connected per-client (`X-RateLimit-*` + `429`) and per-provider (automatic failover on bucket exhaustion) token buckets.
-- **Docker, CI & Config Hardening**: Added `ca-certificates` and non-root user to `Dockerfile`, synced GitHub Actions Go version with `go.mod` + `-race` tests, added `.env` placeholder secret detection, constant-time Bearer auth, pooled HTTP timeouts, and upgraded `eval/evaluate_models.py` with semantic cache recall benchmarking.
+- **Automatic In-Request Failover:** Router now loops across healthy candidates on retryable upstream failures (`429`, `402`, `5xx`, timeouts) before returning an error, including pre-first-chunk failover on SSE streams with channel ownership in `Router.ExecuteStream`.
+- **Half-Open Probe Lockout:** Added read-only `CanAttempt()` before cost/rate filtering and `ReleaseProbe()` on skipped probes so `HALF_OPEN` slots cannot leak.
+- **Claude & Gemini Streaming:** Added native SSE adapters for Anthropic Messages and Google Gemini (`:streamGenerateContent?alt=sse`) and moved Gemini auth to the `x-goog-api-key` header.
+- **Token Buckets & Middleware:** Wired per-client (`X-RateLimit-*` + HTTP `429`) and per-provider token buckets, constant-time Bearer auth, pooled HTTP client timeouts, `.env` placeholder secret skipping, and `eval/evaluate_models.py` semantic recall evaluation.
 
 ## [0.1.0] - 2026-11-03
-- Initial Phase 0–10 gateway foundation: YAML + `.env` config loader, OpenAI/Claude/Gemini/DeepSeek adapters, hand-rolled sliding-window circuit breaker and token bucket primitives, `/v1/compare` goroutine fan-out, Prometheus/Grafana metrics, and async Supabase + LangFuse observability.
+
+- Initial gateway release: YAML + `.env` loader, OpenAI/Claude/Gemini/DeepSeek adapters, sliding-window circuit breakers, token buckets, `/v1/compare` goroutine fan-out, Prometheus/Grafana metrics, and async Supabase + LangFuse logging.

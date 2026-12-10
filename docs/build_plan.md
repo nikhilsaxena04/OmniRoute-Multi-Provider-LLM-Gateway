@@ -1,114 +1,67 @@
-# OmniRoute — Build Plan
+# OmniRoute — Architecture & Build Notes
 
-What got built, what got cut, and why.
-
----
-
-## Scope
-
-The original spec had Qdrant, RAG with hybrid search, gRPC, an embedded web UI, and self-hosted LangFuse with its own Postgres. All of that got cut.
-
-What stayed:
-
-- **Go gateway** — routing, circuit breakers, rate limiting, concurrent fan-out across providers
-- **Python eval script** — runs a fixed question set through the gateway, produces cost/latency/quality numbers
-- **Prometheus + Grafana** for system metrics, **LangFuse Cloud** for per-request LLM traces
-- **Supabase** for async request logging (fire-and-forget, never blocks the response)
-
-3 Docker containers. Under 1 GB RAM.
+How OmniRoute evolved from its minimal v0.1 foundation into an OpenAI-compatible gateway with two-tier semantic caching and an embedded Switchboard UI.
 
 ---
 
-## What Got Cut
+## Core Design Principles
 
-| Feature | Why it's not here |
-|---|---|
-| Qdrant + hybrid search + RRF | Retrieval quality math adds complexity that doesn't serve the gateway's actual job (routing, cost, reliability). Would add it as a separate project. |
-| gRPC RAG microservice | Second service + protobufs + gRPC wiring for something that isn't the core of this project. |
-| Embedded web UI | Terminal + curl + a live Grafana dashboard is the demo. A hand-rolled frontend adds nothing here. |
-| Self-hosted LangFuse | LangFuse Cloud free tier gives the same traces. Saves 2 containers and a bunch of docker-networking busywork. |
-| Semantic caching | Real feature (embedding + vector similarity + cache store), but marginal value for a demo. Next thing to add would be: embed the query, check Redis, return cached response above a similarity threshold. |
-| Kubernetes | Docker Compose is fine for 3 containers. The gateway already exposes `/healthz` so moving to k8s is a small step, not a redesign. |
+1. **Zero bloated infrastructure dependencies:** Hand-rolled sliding-window circuit breakers, token buckets, L2-normalized semantic vector index, and pure-Go RESP2 Redis client (`gateway/resilience/`, `gateway/cache/`).
+2. **Fail-open resilience:** Neither telemetry (`Supabase`, `LangFuse`, `Prometheus`) nor the semantic cache (`300ms` lookup budget + internal circuit breaker) can block or crash live LLM traffic.
+3. **One binary, zero setup friction:** Embedded Web UI (`//go:embed`), built-in keyless models + local 384-dim embedder, and graceful skipping of unconfigured API keys mean `make run` boots cleanly on day one.
 
 ---
 
-## Architecture
+## Architecture Overview
 
 ```
-                    Client / curl
+               OpenAI SDK / LangChain / Switchboard UI
+                                 │
+                                 ▼
+              ┌─────────────────────────────────────┐
+              │       OmniRoute Go Gateway          │
+              │                                     │
+              │  Auth & Client Token Bucket         │
+              │       │                             │
+              │       ▼                             │
+              │  L1 SHA-256 + L2 Cosine Vector Cache│
+              │       │ (miss)                      │
+              │       ▼                             │
+              │  Router (auto / fastest / cheapest) │
+              │       │                             │
+              │       ▼                             │
+              │  Circuit Breakers + Failover Loop   │
+              └──────────┬──────────────────────────┘
                          │
-                         ▼
-              ┌─────────────────────┐
-              │   Go Gateway         │
-              │   (single binary)    │
-              │                      │
-              │  /v1/chat/completions│  ← routes to 1 provider, streams via SSE
-              │  /v1/compare         │  ← fans out to all providers concurrently
-              │                      │
-              │  Middleware:         │
-              │  • API key auth      │
-              │  • Rate limiter      │  (token bucket, per provider)
-              │  • Circuit breaker   │  (per provider, sliding window)
-              │  • Metrics exporter  │  (Prometheus)
-              │  • LangFuse tracer   │  (async, HTTP)
-              │  • Supabase logger   │  (async, fire-and-forget)
-              └──────────┬───────────┘
-                         │
-         ┌───────────────┼───────────────┬───────────────┐
-         ▼               ▼               ▼               ▼
-      OpenAI          Claude          Gemini         DeepSeek
-      (+ any OpenAI-compat: Groq, Cerebras, etc.)
-
-Local: gateway, prometheus, grafana (Docker Compose)
-Cloud: LangFuse, Supabase, LLM provider APIs
+        ┌────────────────┼────────────────┬────────────────┐
+        ▼                ▼                ▼                ▼
+    OpenAI            Claude           Gemini          Keyless /
+  (+ Groq/DeepSeek)                                    OpenRouter
 ```
 
 ---
 
-## Component Breakdown
+## Package Layout
 
-Instead of a monolithic service, the gateway is broken down into modular, testable layers:
-
-- **Core Gateway & Routing**
-  - **Provider Adapters:** A common `Provider` interface (`Complete()`, `Stream()`) implemented for OpenAI, Claude, Gemini, and DeepSeek. DeepSeek reuses the OpenAI client since it speaks the same wire format.
-  - **Router:** Config-driven via `routing.yaml`. Walks a priority list, skips providers with open circuits or pricing above a threshold, and falls back to the cheapest available.
-  - **Compare Fan-Out:** `/v1/compare` hits all providers concurrently using goroutines + `sync.WaitGroup` with `context.WithTimeout`. A failure from one provider returns a clean error field in the JSON, rather than hanging or killing the whole response.
-
-- **Resilience Layer (Zero Dependencies)**
-  - **Circuit Breaker:** A Closed → Open → HalfOpen → Closed state machine using a sliding window. Hand-rolled to avoid pulling in heavy third-party libraries for a simple systems problem.
-  - **Rate Limiter:** Token bucket implementation (capacity + refill-per-second) with mutex-guarded math.
-
-- **Observability Stack**
-  - **System Metrics:** Prometheus counters, histograms, and gauges. Exposes `/metrics` for Grafana scraping.
-  - **LLM Traces:** LangFuse Cloud. One trace per request, one span per provider call via async HTTP ingestion.
-  - **Audit Logging:** Supabase PostgREST HTTP POST in a fire-and-forget goroutine. Ensures zero impact on client response latency.
-
-- **Security & Polish**
-  - Bearer token auth middleware.
-  - `log/slog` for structured JSON logging.
-  - Graceful shutdown via `signal.NotifyContext`.
-  - Config-driven `pricing.yaml` (prices change too fast to hardcode).
-
----
-
-## Eval Methodology
-
-The evaluation engine scores LLM responses by checking what fraction of expected keywords appear in the response, case-insensitive. The question set has known-correct factual answers.
-
-```json
-{
-  "question": "What HTTP status code means 'Too Many Requests'?",
-  "expected_keywords": ["429"]
-}
+```
+gateway/
+├── main.go        # HTTP mux, /healthz, /readyz, SIGHUP hot-reload, graceful shutdown
+├── config/        # YAML + .env loaders (providers, routing, pricing, cache)
+├── provider/      # Unified Provider interface + native JSON/SSE adapters
+├── resilience/    # Hand-rolled sliding-window CircuitBreaker & TokenBucket
+├── cache/         # L1/L2 cache engine, local/cloud embedders, Memory & RESP2 Redis stores
+├── router/        # Priority, EWMA latency (fastest), & cost (cheapest) failover router
+├── handlers/      # OpenAI-compatible chat, embeddings, models, compare, and admin APIs
+├── middleware/    # Constant-time Bearer auth, rate limiter, CORS, async logger & tracer
+├── metrics/       # Prometheus counters, gauges, and latency histograms
+└── ui/            # Embedded static Switchboard Web UI & GLSL hero canvas
 ```
 
-It's simple, but every number it produces is reproducible and comes from actually running the script — not from a made-up table.
-
 ---
 
-## Future Additions (Not Started)
+## Evaluation Methodology (`eval/evaluate_models.py`)
 
-- Semantic caching (embedding similarity + Redis)
-- LLM-as-judge scoring mode (MT-Bench style, with rubric prompt)
-- CI/CD pipeline (GitHub Actions → GHCR)
-- Live deployment on Fly.io or Render free tier
+The offline benchmark script evaluates three things against the live gateway:
+1. **Provider quality/latency/cost:** Sends factual prompts through `/v1/compare` and scores keyword accuracy, average/p95 latency, and USD spend per provider.
+2. **Live circuit failover:** Trips a primary circuit via `/v1/admin/circuit`, dispatches traffic, verifies automatic rerouting, and restores state.
+3. **Semantic cache paraphrase recall:** Seeds base questions, replays paraphrased equivalents, and verifies L2 cache interception latency and `$0` upstream spend.
