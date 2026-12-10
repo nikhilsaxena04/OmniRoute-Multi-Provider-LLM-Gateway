@@ -74,7 +74,7 @@ def run_eval():
     dataset = load_dataset()
     per_provider = {}
 
-    print(f"1) Running Multi-Provider Arena Benchmark ({len(dataset)} prompts) -> {compare_url}")
+    print(f"1) Running Multi-Provider Compare Benchmark ({len(dataset)} prompts) -> {compare_url}")
     for item in dataset:
         try:
             body, _ = http_json("POST", compare_url, {"prompt": item["question"]})

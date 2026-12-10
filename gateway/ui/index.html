@@ -1,16 +1,21 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="obsidian">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080a" id="metaThemeColor" />
   <title>OmniRoute</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230B0D12'/%3E%3Cpath d='M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14' fill='none' stroke='%23F4F5F7' stroke-width='9.5'/%3E%3Cpath d='M5 64h19c16 0 24-26 44-26h27' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3Cpath d='M53 56c7 7 13 11 23 11h19' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230B0D12'/%3E%3Cpath d='M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14' fill='none' stroke='%23F4F5F7' stroke-width='9.5'/%3E%3Cpath d='M5 64h19c16 0 24-26 44-26h27' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3Cpath d='M53 56c7 7 13 11 23 11h19' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/styles.css?v=36" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/ui/styles.css?v=39" />
 </head>
+
 <body>
   <!-- FULL-SITE LIVE NIGHT HIGHWAY CINEMA BACKDROP (FADES CALM WHEN WORKSPACE ENTERS) -->
   <canvas id="heroCinemaCanvas" class="site-cinema-canvas" aria-hidden="true"></canvas>
@@ -23,13 +28,13 @@
       <a href="#hero" class="brand">
         <span class="brand-glyph" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
-            <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt"/>
-            <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" stroke-linecap="butt"/>
-            <path d="M82 48v10" stroke="currentColor" stroke-width="10" stroke-linecap="butt"/>
-            <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt"/>
-            <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" stroke-linecap="butt"/>
-            <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt"/>
-            <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt"/>
+            <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M82 48v10" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
+            <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
           </svg>
         </span>
         <span class="brand-name">OmniRoute</span>
@@ -37,31 +42,35 @@
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#console" data-jump-tab="switchboard">Switchboard</a>
-        <a href="#bento">Architecture</a>
-        <a href="#console" data-jump-tab="arena">Arena</a>
-        <a href="#console" data-jump-tab="cache">Semantic Cache</a>
-        <a href="#console" data-jump-tab="circuits">Circuits</a>
-        <a href="#console" data-jump-tab="sdk">SDK Wire</a>
+        <a href="#console" data-jump-tab="arena">Compare</a>
+        <a href="#console" data-jump-tab="sdk">SDK</a>
       </nav>
 
       <div class="nav-actions">
-        <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank" rel="noopener noreferrer" class="nav-icon-btn" title="View on GitHub" aria-label="View on GitHub">
+        <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank"
+          rel="noopener noreferrer" class="nav-icon-btn" title="View on GitHub" aria-label="View on GitHub">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.13-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+            <path
+              d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.13-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
           </svg>
         </a>
-        <button type="button" class="nav-icon-btn nav-theme-toggle" id="topThemeBtn" title="Switch to Daylight mode" aria-label="Toggle color theme">
-          <svg class="theme-ico theme-ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/>
+        <button type="button" class="nav-icon-btn nav-theme-toggle" id="topThemeBtn" title="Switch to Daylight mode"
+          aria-label="Toggle color theme">
+          <svg class="theme-ico theme-ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path
+              d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" />
           </svg>
-          <svg class="theme-ico theme-ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          <svg class="theme-ico theme-ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         </button>
         <a href="#console" class="btn-capsule-cta">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M3 4.5L7 8L3 11.5M8.5 11.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3 4.5L7 8L3 11.5M8.5 11.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" />
           </svg>
           <span class="cta-desktop-lbl">Launch App</span>
           <span class="cta-mobile-lbl">Open</span>
@@ -83,12 +92,14 @@
         </h1>
 
         <p class="hero-sub">
-          One OpenAI-compatible wire in. Automatic circuit-breaker failover, L1/L2 semantic vector caching, and concurrent multi-model racing out &mdash; zero SDK rewrites.
+          One OpenAI-compatible wire in. Automatic circuit-breaker failover, L1/L2 semantic vector caching, and
+          concurrent multi-model racing out &mdash; zero SDK rewrites.
         </p>
 
         <div class="hero-cta-row">
           <a href="#console" class="btn-solid-white btn-lg" id="heroLaunchBtn">Open Switchboard</a>
-          <button type="button" class="cli-copy-pill" id="heroCliCopy" data-copy="git clone https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway.git && cd OmniRoute-Multi-Provider-LLM-Gateway && make run">
+          <button type="button" class="cli-copy-pill" id="heroCliCopy"
+            data-copy="git clone https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway.git && cd OmniRoute-Multi-Provider-LLM-Gateway && make run">
             <span class="cli-prompt">$</span>
             <span class="cli-cmd">make run</span>
             <span class="cli-sep">&middot;</span>
@@ -119,69 +130,88 @@
             <div class="hero-graph-stage">
               <div class="graph-heading">LIVE ROUTING GRAPH</div>
               <!-- Crisp SVG Topology Showcase (Famous Models) -->
-              <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OmniRoute live routing topology from incoming OpenAI request through L2 vector cache to Gemini, GPT-4o-mini, Claude Haiku, and Llama 3.3">
+              <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg"
+                role="img"
+                aria-label="OmniRoute live routing topology from incoming OpenAI request through L2 vector cache to Gemini, GPT-4o-mini, Claude Haiku, and Llama 3.3">
                 <!-- Connecting orthogonal & bezier paths -->
-                <path d="M 148 130 L 204 130" stroke="#22C55E" stroke-width="1.6" stroke-opacity="0.85"/>
+                <path d="M 148 130 L 204 130" stroke="#22C55E" stroke-width="1.6" stroke-opacity="0.85" />
                 <circle r="3" fill="#4ADE80">
-                  <animateMotion dur="1.8s" repeatCount="indefinite" path="M 148 130 L 204 130"/>
+                  <animateMotion dur="1.8s" repeatCount="indefinite" path="M 148 130 L 204 130" />
                 </circle>
 
                 <!-- Fan-out curves from Vector Cache to 4 Famous Models -->
-                <path d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.4" stroke-opacity="0.8"/>
-                <path d="M 358 130 C 392 130, 392 100, 424 100" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.5"/>
-                <path d="M 358 130 C 392 130, 392 158, 424 158" stroke="#E85325" stroke-width="1.2" stroke-opacity="0.55"/>
-                <path d="M 358 130 C 392 130, 392 216, 424 216" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.45"/>
+                <path d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.4"
+                  stroke-opacity="0.8" />
+                <path d="M 358 130 C 392 130, 392 100, 424 100" stroke="#22C55E" stroke-width="1.2"
+                  stroke-opacity="0.5" />
+                <path d="M 358 130 C 392 130, 392 158, 424 158" stroke="#E85325" stroke-width="1.2"
+                  stroke-opacity="0.55" />
+                <path d="M 358 130 C 392 130, 392 216, 424 216" stroke="#22C55E" stroke-width="1.2"
+                  stroke-opacity="0.45" />
 
                 <circle r="2.6" fill="#4ADE80">
-                  <animateMotion dur="2.1s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 42, 424 42"/>
+                  <animateMotion dur="2.1s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 42, 424 42" />
                 </circle>
                 <circle r="2.2" fill="#E85325">
-                  <animateMotion dur="2.8s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 158, 424 158"/>
+                  <animateMotion dur="2.8s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 158, 424 158" />
                 </circle>
 
                 <!-- Node 1: Incoming Request -->
                 <g transform="translate(10, 106)">
-                  <rect width="138" height="48" rx="7" fill="#11141B" stroke="#2B313F"/>
-                  <text x="12" y="21" fill="#F2F4F8" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">POST /v1/chat</text>
-                  <text x="12" y="36" fill="#7D8596" font-family="JetBrains Mono, monospace" font-size="8.5">OpenAI Wire</text>
+                  <rect width="138" height="48" rx="7" fill="#11141B" stroke="#2B313F" />
+                  <text x="12" y="21" fill="#F2F4F8" font-family="JetBrains Mono, monospace" font-size="9.5"
+                    font-weight="600">POST /v1/chat</text>
+                  <text x="12" y="36" fill="#7D8596" font-family="JetBrains Mono, monospace" font-size="8.5">OpenAI
+                    Wire</text>
                 </g>
 
                 <!-- Node 2: Two-Tier Vector Cache -->
                 <g transform="translate(204, 98)">
-                  <rect width="154" height="64" rx="8" fill="#0F1B15" stroke="#22C55E" stroke-width="1.3"/>
-                  <circle cx="14" cy="21" r="3.5" fill="#22C55E"/>
-                  <text x="24" y="24" fill="#ECFDF5" font-family="Space Grotesk, sans-serif" font-size="10.5" font-weight="600">Vector Cache L2</text>
-                  <text x="14" y="42" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">cos=0.94 HIT · 1.4ms</text>
-                  <text x="14" y="54" fill="#86EFAC" font-family="JetBrains Mono, monospace" font-size="8" opacity="0.75">saved $0.00018/req</text>
+                  <rect width="154" height="64" rx="8" fill="#0F1B15" stroke="#22C55E" stroke-width="1.3" />
+                  <circle cx="14" cy="21" r="3.5" fill="#22C55E" />
+                  <text x="24" y="24" fill="#ECFDF5" font-family="Space Grotesk, sans-serif" font-size="10.5"
+                    font-weight="600">Vector Cache L2</text>
+                  <text x="14" y="42" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="9"
+                    font-weight="600">cos=0.94 HIT · 1.4ms</text>
+                  <text x="14" y="54" fill="#86EFAC" font-family="JetBrains Mono, monospace" font-size="8"
+                    opacity="0.75">saved $0.00018/req</text>
                 </g>
 
                 <!-- Provider Nodes (Famous Models Showcase) -->
                 <g transform="translate(424, 20)">
-                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240"/>
-                  <circle cx="13" cy="17" r="3" fill="#22C55E"/>
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">gemini-2.5-flash</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED · 42ms</text>
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10"
+                    font-weight="600">gemini-2.5-flash</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED ·
+                    42ms</text>
                 </g>
 
                 <g transform="translate(424, 78)">
-                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240"/>
-                  <circle cx="13" cy="17" r="3" fill="#22C55E"/>
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">gpt-4o-mini</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED · 96ms</text>
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10"
+                    font-weight="600">gpt-4o-mini</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED ·
+                    96ms</text>
                 </g>
 
                 <g transform="translate(424, 136)">
-                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240"/>
-                  <circle cx="13" cy="17" r="3" fill="#22C55E"/>
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">claude-3.5-haiku</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED · 110ms</text>
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10"
+                    font-weight="600">claude-3.5-haiku</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED ·
+                    110ms</text>
                 </g>
 
                 <g transform="translate(424, 194)">
-                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240"/>
-                  <circle cx="13" cy="17" r="3" fill="#22C55E"/>
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">llama-3.3-70b</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED · 18ms</text>
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10"
+                    font-weight="600">llama-3.3-70b</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">CLOSED ·
+                    18ms</text>
                 </g>
               </svg>
 
@@ -199,11 +229,13 @@
                   </div>
                   <span class="hm-step-sub">cos 0.94 &middot; saved $0.00018/req</span>
                 </div>
-                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot hm-dot-orange"></span></div>
+                <div class="hm-connector"><span class="hm-conn-line"></span><span
+                    class="hm-conn-dot hm-dot-orange"></span></div>
                 <div class="hm-prov-grid">
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>gemini-2.5-flash</span><em>42ms</em></div>
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>gpt-4o-mini</span><em>96ms</em></div>
-                  <div class="hm-prov-chip"><span class="hm-warn-dot"></span><span>claude-3.5-haiku</span><em>110ms</em></div>
+                  <div class="hm-prov-chip"><span class="hm-warn-dot"></span><span>claude-3.5-haiku</span><em>110ms</em>
+                  </div>
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>llama-3.3-70b</span><em>18ms</em></div>
                 </div>
               </div>
@@ -296,7 +328,8 @@
           <div class="arch-circuit-strip">
             <div class="window-ticks">
               <span class="tick"></span><span class="tick"></span><span class="tick"></span>
-              <span class="tick active-err"></span><span class="tick active-err"></span><span class="tick active-err"></span>
+              <span class="tick active-err"></span><span class="tick active-err"></span><span
+                class="tick active-err"></span>
               <span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span>
             </div>
             <div class="window-caption">
@@ -307,8 +340,11 @@
 
           <!-- Minimal 2-Line Drop-In SDK Swap -->
           <div class="sdk-swap-strip">
-            <div class="swap-line swap-del"><span class="swap-sign">-</span><code>base_url="https://api.openai.com/v1"</code></div>
-            <div class="swap-line swap-add"><span class="swap-sign">+</span><code>base_url="<span class="dynamic-base-url">http://localhost:8787/v1</span>"</code></div>
+            <div class="swap-line swap-del"><span
+                class="swap-sign">-</span><code>base_url="https://api.openai.com/v1"</code></div>
+            <div class="swap-line swap-add"><span
+                class="swap-sign">+</span><code>base_url="<span class="dynamic-base-url">http://localhost:8787/v1</span>"</code>
+            </div>
           </div>
         </article>
 
@@ -317,14 +353,17 @@
           <div class="arch-meta-row">
             <span class="arch-index">02 / SEMANTIC VECTOR CACHE</span>
             <div class="tile-mode-switch" role="tablist" aria-label="Cache visualization mode">
-              <button type="button" class="tile-tab active" data-cache-view="pipeline" role="tab" aria-selected="true">Pipeline</button>
-              <button type="button" class="tile-tab" data-cache-view="vector" role="tab" aria-selected="false">Vector</button>
+              <button type="button" class="tile-tab active" data-cache-view="pipeline" role="tab"
+                aria-selected="true">Pipeline</button>
+              <button type="button" class="tile-tab" data-cache-view="vector" role="tab"
+                aria-selected="false">Vector</button>
             </div>
           </div>
 
           <div class="arch-title-block">
             <h3>L1 Exact + L2 Semantic Cache</h3>
-            <p>Sub-2ms cosine recall partitioned by tenant &amp; system prompt so repeated or paraphrased queries never pay upstream twice.</p>
+            <p>Sub-2ms cosine recall partitioned by tenant &amp; system prompt so repeated or paraphrased queries never
+              pay upstream twice.</p>
           </div>
 
           <div class="cache-tile-stage">
@@ -369,12 +408,16 @@
                 <div class="cache-speed-bar">
                   <div class="speed-line">
                     <span class="speed-lbl">Cached (L1/L2)</span>
-                    <div class="speed-track"><div class="speed-fill-hit" style="width: 3.5%"></div></div>
+                    <div class="speed-track">
+                      <div class="speed-fill-hit" style="width: 3.5%"></div>
+                    </div>
                     <span class="speed-val kpi-green">1.4ms &middot; $0</span>
                   </div>
                   <div class="speed-line">
                     <span class="speed-lbl">Upstream LLM</span>
-                    <div class="speed-track"><div class="speed-fill-up" style="width: 100%"></div></div>
+                    <div class="speed-track">
+                      <div class="speed-fill-up" style="width: 100%"></div>
+                    </div>
                     <span class="speed-val">412ms &middot; $0.00018</span>
                   </div>
                 </div>
@@ -384,38 +427,46 @@
             <!-- VIEW B: Clean Real-World 2D Cosine Embedding Projection (Theme-Aware SVG) -->
             <div class="cache-slide" id="cacheSlideVector">
               <div class="vector-proj-stage">
-                <svg class="vector-proj-svg" viewBox="0 0 440 226" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="2D cosine embedding projection showing paraphrase match inside threshold radius">
+                <svg class="vector-proj-svg" viewBox="0 0 440 226" fill="none" xmlns="http://www.w3.org/2000/svg"
+                  role="img"
+                  aria-label="2D cosine embedding projection showing paraphrase match inside threshold radius">
                   <!-- Subtle coordinate axes -->
-                  <line x1="22" y1="196" x2="418" y2="196" class="vp-axis" stroke-width="1"/>
-                  <line x1="38" y1="16" x2="38" y2="206" class="vp-axis" stroke-width="1"/>
-                  <text x="394" y="191" class="vp-dim-txt" font-family="JetBrains Mono, monospace" font-size="8.5">dim₁</text>
-                  <text x="44" y="25" class="vp-dim-txt" font-family="JetBrains Mono, monospace" font-size="8.5">dim₂</text>
+                  <line x1="22" y1="196" x2="418" y2="196" class="vp-axis" stroke-width="1" />
+                  <line x1="38" y1="16" x2="38" y2="206" class="vp-axis" stroke-width="1" />
+                  <text x="394" y="191" class="vp-dim-txt" font-family="JetBrains Mono, monospace"
+                    font-size="8.5">dim₁</text>
+                  <text x="44" y="25" class="vp-dim-txt" font-family="JetBrains Mono, monospace"
+                    font-size="8.5">dim₂</text>
 
                   <!-- Cosine Threshold Radius (tau = 0.78) -->
-                  <circle cx="176" cy="98" r="68" class="vp-zone-circle" stroke-width="1.1" stroke-dasharray="4 4"/>
-                  <text x="208" y="42" class="vp-zone-txt" font-family="JetBrains Mono, monospace" font-size="8.5">τ ≥ 0.78 hit zone</text>
+                  <circle cx="176" cy="98" r="68" class="vp-zone-circle" stroke-width="1.1" stroke-dasharray="4 4" />
+                  <text x="208" y="42" class="vp-zone-txt" font-family="JetBrains Mono, monospace" font-size="8.5">τ ≥
+                    0.78 hit zone</text>
 
                   <!-- Out-of-radius unrelated queries -->
-                  <circle cx="348" cy="148" r="3.5" class="vp-far-dot"/>
-                  <text x="300" y="166" class="vp-far-txt" font-family="JetBrains Mono, monospace" font-size="8.5">&ldquo;Binary search&rdquo; (0.11)</text>
-                  <circle cx="372" cy="64" r="3" class="vp-far-dot" opacity="0.65"/>
-                  <circle cx="94" cy="176" r="3" class="vp-far-dot" opacity="0.65"/>
+                  <circle cx="348" cy="148" r="3.5" class="vp-far-dot" />
+                  <text x="300" y="166" class="vp-far-txt" font-family="JetBrains Mono, monospace"
+                    font-size="8.5">&ldquo;Binary search&rdquo; (0.11)</text>
+                  <circle cx="372" cy="64" r="3" class="vp-far-dot" opacity="0.65" />
+                  <circle cx="94" cy="176" r="3" class="vp-far-dot" opacity="0.65" />
 
                   <!-- Similarity beam between cached vector & incoming paraphrase -->
-                  <line x1="152" y1="106" x2="210" y2="86" stroke="#22C55E" stroke-width="2"/>
+                  <line x1="152" y1="106" x2="210" y2="86" stroke="#22C55E" stroke-width="2" />
                   <circle r="3" class="vp-beam-dot">
-                    <animateMotion dur="1.7s" repeatCount="indefinite" path="M 152 106 L 210 86"/>
+                    <animateMotion dur="1.7s" repeatCount="indefinite" path="M 152 106 L 210 86" />
                   </circle>
 
                   <!-- Cached Anchor Vector -->
-                  <circle cx="152" cy="106" r="10" fill="rgba(34, 197, 94, 0.18)"/>
-                  <circle cx="152" cy="106" r="4.2" fill="#22C55E"/>
-                  <text x="64" y="92" class="vp-anchor-txt" font-family="JetBrains Mono, monospace" font-size="9">Cached: &ldquo;HTTP 429&rdquo;</text>
+                  <circle cx="152" cy="106" r="10" fill="rgba(34, 197, 94, 0.18)" />
+                  <circle cx="152" cy="106" r="4.2" fill="#22C55E" />
+                  <text x="64" y="92" class="vp-anchor-txt" font-family="JetBrains Mono, monospace"
+                    font-size="9">Cached: &ldquo;HTTP 429&rdquo;</text>
 
                   <!-- Incoming Paraphrase Vector -->
-                  <circle cx="210" cy="86" r="10" fill="rgba(232, 83, 37, 0.20)"/>
-                  <circle cx="210" cy="86" r="4.2" fill="#E85325"/>
-                  <text x="222" y="83" class="vp-query-txt" font-family="JetBrains Mono, monospace" font-size="9">Query: &ldquo;Rate limit code?&rdquo;</text>
+                  <circle cx="210" cy="86" r="10" fill="rgba(232, 83, 37, 0.20)" />
+                  <circle cx="210" cy="86" r="4.2" fill="#E85325" />
+                  <text x="222" y="83" class="vp-query-txt" font-family="JetBrains Mono, monospace" font-size="9">Query:
+                    &ldquo;Rate limit code?&rdquo;</text>
                 </svg>
 
                 <div class="vector-proj-foot">
@@ -474,13 +525,13 @@
         <aside class="app-sidebar">
           <div class="sidebar-brand">
             <svg width="20" height="20" viewBox="0 0 100 100" fill="none">
-              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10"/>
-              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10"/>
-              <path d="M82 48v10" stroke="currentColor" stroke-width="10"/>
-              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10"/>
-              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10"/>
-              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5"/>
-              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5"/>
+              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
+              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
+              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
+              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
+              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
             </svg>
             <span>OMNIROUTE</span>
           </div>
@@ -492,8 +543,8 @@
               <kbd>1</kbd>
             </button>
             <button type="button" class="snav-item" data-tab="arena">
-              <span class="snav-ico">⚑</span>
-              <span>Arena Race</span>
+              <span class="snav-ico">⇄</span>
+              <span>Compare</span>
               <kbd>2</kbd>
             </button>
             <button type="button" class="snav-item" data-tab="cache">
@@ -582,14 +633,20 @@
                 </div>
 
                 <div class="experiment-pills">
-                  <button type="button" class="exp-pill" data-prompt="What HTTP status code means 'Too Many Requests'?">1A Seed: HTTP 429</button>
-                  <button type="button" class="exp-pill exp-accent" data-prompt="Which HTTP code is returned when rate limiting / too many requests?">1B Paraphrase: Rate Limit</button>
-                  <button type="button" class="exp-pill" data-prompt="What is the time complexity of binary search?">2A Binary Search</button>
-                  <button type="button" class="exp-pill exp-accent" data-prompt="Explain the Big-O running time of binary search.">2B Big-O Paraphrase</button>
+                  <button type="button" class="exp-pill"
+                    data-prompt="What HTTP status code means 'Too Many Requests'?">1A Seed: HTTP 429</button>
+                  <button type="button" class="exp-pill exp-accent"
+                    data-prompt="Which HTTP code is returned when rate limiting / too many requests?">1B Paraphrase:
+                    Rate Limit</button>
+                  <button type="button" class="exp-pill" data-prompt="What is the time complexity of binary search?">2A
+                    Binary Search</button>
+                  <button type="button" class="exp-pill exp-accent"
+                    data-prompt="Explain the Big-O running time of binary search.">2B Big-O Paraphrase</button>
                 </div>
 
                 <form id="chatForm" class="studio-form">
-                  <textarea id="promptInput" rows="3" placeholder="Ask anything to test routing, failover, or semantic caching...">What HTTP status code means 'Too Many Requests'?</textarea>
+                  <textarea id="promptInput" rows="3"
+                    placeholder="Ask anything to test routing, failover, or semantic caching...">What HTTP status code means 'Too Many Requests'?</textarea>
 
                   <div class="studio-controls">
                     <select id="modelSelect" title="Model or routing profile">
@@ -621,7 +678,8 @@
                     <span class="resp-badge" id="respCacheBadge">READY</span>
                   </div>
                   <div class="resp-card-body" id="chatOutput">
-                    <span class="placeholder-txt">Dispatch a prompt above (or click 1A &rarr; 1B) to inspect live streaming output, provider failover, and cosine cache hits.</span>
+                    <span class="placeholder-txt">Dispatch a prompt above (or click 1A &rarr; 1B) to inspect live
+                      streaming output, provider failover, and cosine cache hits.</span>
                   </div>
                   <div class="resp-card-foot" id="respTelemetryFoot">
                     <span>Waiting for request...</span>
@@ -631,24 +689,27 @@
             </div>
           </div>
 
-          <!-- Tab 2: Multi-Model Arena Race -->
+          <!-- Tab 2: Multi-Model Compare -->
           <div class="tab-view" id="view-arena">
             <form id="arenaForm" class="raycast-cmd-bar">
               <span class="cmd-search-ico">⌕</span>
-              <input type="text" id="arenaPromptInput" value="Explain sliding-window circuit breakers in two sentences." placeholder="Enter a prompt to race all active models in parallel..." />
+              <input type="text" id="arenaPromptInput" value="Explain sliding-window circuit breakers in two sentences."
+                placeholder="Enter a prompt to compare all active models in parallel..." />
               <span class="cmd-meta-pill" id="arenaCountPill">4 Active</span>
-              <button type="submit" class="btn-vermilion" id="runArenaBtn">Race Models <kbd><span class="mod-key">Ctrl</span> ↵</kbd></button>
+              <button type="submit" class="btn-vermilion" id="runArenaBtn">Compare Models <kbd><span
+                    class="mod-key">Ctrl</span> ↵</kbd></button>
             </form>
 
             <div class="arena-split">
-              <!-- Left: Live Latency Race Bars + p95 Sparkline -->
+              <!-- Left: Live Latency Comparison Bars + Sparkline -->
               <div class="arena-left">
                 <div class="pane-head">
-                  <span class="pane-label">LIVE LATENCY RACE &middot; PARALLEL FAN-OUT</span>
+                  <span class="pane-label">LIVE LATENCY COMPARISON &middot; PARALLEL FAN-OUT</span>
                   <span class="pane-hint" id="arenaWallTime">POST /v1/compare</span>
                 </div>
                 <div class="race-bars-list" id="arenaBars">
-                  <div class="empty-msg">Hit <strong>Race Models</strong> to benchmark every active provider concurrently.</div>
+                  <div class="empty-msg">Hit <strong>Compare Models</strong> to benchmark every active provider
+                    concurrently.</div>
                 </div>
 
                 <div class="sparkline-card">
@@ -656,7 +717,8 @@
                     <span class="pane-label">LATENCY &amp; CACHE HIT TELEMETRY SPARKLINE</span>
                     <span class="pane-hint" id="sparkSummary">Live session samples</span>
                   </div>
-                  <svg id="telemetrySparkline" viewBox="0 0 420 74" preserveAspectRatio="none" class="sparkline-svg"></svg>
+                  <svg id="telemetrySparkline" viewBox="0 0 420 74" preserveAspectRatio="none"
+                    class="sparkline-svg"></svg>
                 </div>
               </div>
 
@@ -667,7 +729,8 @@
                   <span class="pane-hint">Sorted fastest first</span>
                 </div>
                 <div class="arena-cards-grid" id="arenaCards">
-                  <div class="empty-msg">Provider responses, token counts, and estimated USD cost will render side-by-side here.</div>
+                  <div class="empty-msg">Provider responses, token counts, and estimated USD cost will render
+                    side-by-side here.</div>
                 </div>
               </div>
             </div>
@@ -726,7 +789,8 @@
                 <span class="pane-hint">Session trace</span>
               </div>
               <div class="hit-log-table" id="cacheHitLog">
-                <div class="empty-msg">No requests recorded in this session yet. Try Experiment 1A &rarr; 1B in Switchboard.</div>
+                <div class="empty-msg">No requests recorded in this session yet. Try Experiment 1A &rarr; 1B in
+                  Switchboard.</div>
               </div>
             </div>
           </div>
@@ -772,7 +836,8 @@
                 </label>
                 <label class="field-stack">
                   <span>Gateway Bearer Key (Optional in local dev)</span>
-                  <input type="password" id="apiKeyInput" placeholder="open-dev-mode (leave blank locally)" autocomplete="off" />
+                  <input type="password" id="apiKeyInput" placeholder="open-dev-mode (leave blank locally)"
+                    autocomplete="off" />
                 </label>
                 <div class="sdk-links">
                   <a href="/healthz" target="_blank" rel="noopener">/healthz</a>
@@ -789,16 +854,24 @@
             <div class="term-tabs">
               <button type="button" class="term-tab active" data-term="wire">zsh &mdash; ./omni-router</button>
               <button type="button" class="term-tab" data-term="sdk-mini">Python OpenAI SDK</button>
-              <button type="button" class="term-toggle-btn" id="termCollapseBtn" title="Collapse / Expand Terminal">_</button>
+              <button type="button" class="term-toggle-btn" id="termCollapseBtn"
+                title="Collapse / Expand Terminal">_</button>
             </div>
             <div class="term-body" id="termWirePane">
-              <div class="term-line"><span class="t-dim">$</span> <span class="t-cmd">./omni-router --doctor</span></div>
-              <div class="term-line" id="termDoctorLine"><span class="t-ok">[OK]</span> Connecting to live local OmniRoute gateway...</div>
+              <div class="term-line"><span class="t-dim">$</span> <span class="t-cmd">./omni-router --doctor</span>
+              </div>
+              <div class="term-line" id="termDoctorLine"><span class="t-ok">[OK]</span> Connecting to live local
+                OmniRoute gateway...</div>
             </div>
             <div class="term-body hidden" id="termSdkPane">
-              <div class="term-line"><span class="t-dim">from</span> openai <span class="t-dim">import</span> OpenAI</div>
-              <div class="term-line">client = OpenAI(base_url=<span class="t-ok" id="termBaseUrl">"http://localhost:8787/v1"</span>, api_key=<span class="t-ok">"omni-local"</span>)</div>
-              <div class="term-line">res = client.chat.completions.create(model=<span class="t-ok">"auto"</span>, messages=[{<span class="t-ok">"role"</span>: <span class="t-ok">"user"</span>, <span class="t-ok">"content"</span>: <span class="t-ok">"Hello"</span>}])</div>
+              <div class="term-line"><span class="t-dim">from</span> openai <span class="t-dim">import</span> OpenAI
+              </div>
+              <div class="term-line">client = OpenAI(base_url=<span class="t-ok"
+                  id="termBaseUrl">"http://localhost:8787/v1"</span>, api_key=<span class="t-ok">"omni-local"</span>)
+              </div>
+              <div class="term-line">res = client.chat.completions.create(model=<span class="t-ok">"auto"</span>,
+                messages=[{<span class="t-ok">"role"</span>: <span class="t-ok">"user"</span>, <span
+                  class="t-ok">"content"</span>: <span class="t-ok">"Hello"</span>}])</div>
             </div>
           </div>
         </div>
@@ -813,13 +886,13 @@
         <a href="#hero" class="brand footer-brand">
           <span class="brand-glyph" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
-              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10"/>
-              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10"/>
-              <path d="M82 48v10" stroke="currentColor" stroke-width="10"/>
-              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10"/>
-              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10"/>
-              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5"/>
-              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5"/>
+              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
+              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
+              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
+              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
+              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
             </svg>
           </span>
           <span class="brand-name">OmniRoute</span>
@@ -831,17 +904,20 @@
         </div>
 
         <div class="footer-links-row">
-          <a href="https://www.linkedin.com/in/nikhil-saxena-codes/" target="_blank" rel="noopener noreferrer" class="footer-social-link">
+          <a href="https://www.linkedin.com/in/nikhil-saxena-codes/" target="_blank" rel="noopener noreferrer"
+            class="footer-social-link">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M4.98 3.5A2.48 2.48 0 1 0 5 8.46 2.48 2.48 0 0 0 4.98 3.5zM2.8 9.8h4.36V21.5H2.8V9.8zm7.06 0h4.18v1.6h.06c.58-1.1 2-2.26 4.12-2.26 4.4 0 5.22 2.9 5.22 6.66v5.7h-4.36v-5.05c0-1.2-.02-2.75-1.68-2.75-1.68 0-1.94 1.31-1.94 2.66v5.14H9.86V9.8z"/>
+              <path
+                d="M4.98 3.5A2.48 2.48 0 1 0 5 8.46 2.48 2.48 0 0 0 4.98 3.5zM2.8 9.8h4.36V21.5H2.8V9.8zm7.06 0h4.18v1.6h.06c.58-1.1 2-2.26 4.12-2.26 4.4 0 5.22 2.9 5.22 6.66v5.7h-4.36v-5.05c0-1.2-.02-2.75-1.68-2.75-1.68 0-1.94 1.31-1.94 2.66v5.14H9.86V9.8z" />
             </svg>
             <span>LinkedIn</span>
           </a>
           <span class="footer-sep" aria-hidden="true">&middot;</span>
           <a href="mailto:nikhilsaxenaworks@gmail.com" class="footer-social-link">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2" y="4" width="20" height="16" rx="2"/>
-              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
             </svg>
             <span>nikhilsaxenaworks@gmail.com</span>
           </a>
@@ -861,19 +937,22 @@
       <div class="cmdk-input-row">
         <span class="cmdk-search-glyph" aria-hidden="true">
           <svg width="15" height="15" viewBox="0 0 20 20" fill="none">
-            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7"/>
-            <path d="M13.6 13.6L17.5 17.5" stroke="#E85325" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7" />
+            <path d="M13.6 13.6L17.5 17.5" stroke="#E85325" stroke-width="1.8" stroke-linecap="round" />
           </svg>
         </span>
-        <input type="text" id="cmdkInput" placeholder="Search commands, routes, or circuits to trip..." autocomplete="off" />
+        <input type="text" id="cmdkInput" placeholder="Search commands, routes, or circuits to trip..."
+          autocomplete="off" />
         <kbd class="kbd-sculpt">ESC</kbd>
       </div>
       <div class="cmdk-list" id="cmdkList"></div>
       <div class="cmdk-foot">
         <span class="cmdk-foot-brand">
           <svg width="13" height="13" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-            <path d="M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="11"/>
-            <path d="M4 64h20c16 0 24-26 44-26h28M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="11"/>
+            <path
+              d="M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14"
+              stroke="currentColor" stroke-width="11" />
+            <path d="M4 64h20c16 0 24-26 44-26h28M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="11" />
           </svg>
           <span id="cmdkCountLabel">OmniRoute Actions</span>
         </span>
@@ -888,17 +967,19 @@
   <!-- BESPOKE MACHINED SVG POINTER (Zero-Lag, Desktop Fine-Pointer Only) -->
   <div class="omni-pointer" id="omniPointer" aria-hidden="true">
     <svg class="ptr-arrow" width="20" height="22" viewBox="0 0 20 22" fill="none">
-      <path class="ptr-body" d="M2 1.5L17.5 11.2L10.4 12.6L7.2 19.2L2 1.5Z" stroke-width="1.35" stroke-linejoin="miter"/>
-      <path class="ptr-notch" d="M2.6 2.8L8.4 6.4L5.2 8.2L2.6 2.8Z"/>
+      <path class="ptr-body" d="M2 1.5L17.5 11.2L10.4 12.6L7.2 19.2L2 1.5Z" stroke-width="1.35"
+        stroke-linejoin="miter" />
+      <path class="ptr-notch" d="M2.6 2.8L8.4 6.4L5.2 8.2L2.6 2.8Z" />
     </svg>
     <svg class="ptr-crosshair" width="18" height="18" viewBox="0 0 18 18" fill="none">
-      <path d="M9 1V6.5M9 11.5V17M1 9H6.5M11.5 9H17" stroke="currentColor" stroke-width="1.15"/>
-      <rect x="7.5" y="7.5" width="3" height="3" stroke="#E85325" stroke-width="1"/>
+      <path d="M9 1V6.5M9 11.5V17M1 9H6.5M11.5 9H17" stroke="currentColor" stroke-width="1.15" />
+      <rect x="7.5" y="7.5" width="3" height="3" stroke="#E85325" stroke-width="1" />
     </svg>
     <span class="ptr-hud" id="omniPointerHud"></span>
   </div>
 
-  <script src="/ui/bg_cinema.js?v=36"></script>
-  <script src="/ui/app.js?v=36"></script>
+  <script src="/ui/bg_cinema.js?v=39"></script>
+  <script src="/ui/app.js?v=39"></script>
 </body>
+
 </html>

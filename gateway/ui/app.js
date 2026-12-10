@@ -230,7 +230,7 @@
   // Tab navigation
   const tabLabels = {
     switchboard: "switchboard",
-    arena: "arena-race",
+    arena: "compare",
     cache: "semantic-cache",
     circuits: "circuits",
     sdk: "sdk-wire",
@@ -931,8 +931,8 @@ GET ${v1Base}/models`,
       },
       {
         group: "Quick Actions",
-        icon: "⚑",
-        label: "Race All Active Models",
+        icon: "⇄",
+        label: "Compare All Active Models",
         sub: "POST /v1/compare concurrent goroutine fan-out",
         hint: "R",
         run: () => {
