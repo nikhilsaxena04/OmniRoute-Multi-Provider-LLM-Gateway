@@ -1,20 +1,20 @@
 {
-  "title": "OmniRoute Gateway",
+  "title": "OmniRoute Gateway & Semantic Cache",
   "panels": [
     {
       "type": "timeseries",
-      "title": "Total Requests by Provider",
+      "title": "Request Rate by Provider & Status",
       "targets": [
         {
           "expr": "rate(gateway_requests_total[1m])",
-          "legendFormat": "{{provider}} - {{status}}"
+          "legendFormat": "{{provider}} ({{status}})"
         }
       ],
       "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 }
     },
     {
       "type": "timeseries",
-      "title": "Latency (p95)",
+      "title": "Latency (p95 Seconds)",
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum(rate(gateway_request_duration_seconds_bucket[1m])) by (le, provider))",
@@ -32,7 +32,51 @@
           "legendFormat": "{{provider}}"
         }
       ],
-      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 8 }
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 6 }
+    },
+    {
+      "type": "stat",
+      "title": "Cumulative USD Saved by Two-Tier Cache",
+      "targets": [
+        {
+          "expr": "sum(gateway_cost_saved_usd_total) by (tier)",
+          "legendFormat": "{{tier}}"
+        }
+      ],
+      "gridPos": { "x": 12, "y": 8, "w": 6, "h": 6 }
+    },
+    {
+      "type": "stat",
+      "title": "Automatic Failovers Total",
+      "targets": [
+        {
+          "expr": "sum(gateway_failovers_total) by (from_provider)",
+          "legendFormat": "{{from_provider}}"
+        }
+      ],
+      "gridPos": { "x": 18, "y": 8, "w": 6, "h": 6 }
+    },
+    {
+      "type": "timeseries",
+      "title": "L1 Exact vs L2 Semantic Cache Lookups",
+      "targets": [
+        {
+          "expr": "rate(gateway_cache_requests_total[1m])",
+          "legendFormat": "{{tier}} - {{result}}"
+        }
+      ],
+      "gridPos": { "x": 0, "y": 14, "w": 12, "h": 8 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Token Throughput by Provider (tok/sec)",
+      "targets": [
+        {
+          "expr": "rate(gateway_tokens_total[1m])",
+          "legendFormat": "{{provider}} ({{direction}})"
+        }
+      ],
+      "gridPos": { "x": 12, "y": 14, "w": 12, "h": 8 }
     }
   ],
   "schemaVersion": 36
