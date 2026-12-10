@@ -45,9 +45,9 @@ eval/packages/
 docker-compose.override.yml
 grafana/data/
 
-# Local temp & QA scratch files
+# Agent definitions & local temp/QA scratch files (kept locally only)
+.agents/
 scratch/
-.agents/scratch/
 .tmp/
 brave-qa/
 qa_*.png
