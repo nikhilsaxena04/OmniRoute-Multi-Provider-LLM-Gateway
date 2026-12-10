@@ -269,67 +269,36 @@ kbd {
   margin: 0 auto;
   padding: 0 calc(9px - var(--nav-p) * 2px) 0 calc(15px - var(--nav-p) * 3px);
   border-radius: calc(13px - var(--nav-p) * 2px);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-top-color: rgba(255, 255, 255, 0.18);
-  background: rgba(12, 13, 17, 0.78);
+  border: 1px solid rgba(255, 255, 255, calc(0.10 + var(--nav-p) * 0.05));
+  border-top-color: rgba(255, 255, 255, calc(0.18 + var(--nav-p) * 0.07));
+  background: rgba(12, 13, 17, calc(0.76 + var(--nav-p) * 0.18));
   backdrop-filter: blur(22px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: calc(12px - var(--nav-p) * 4px);
-  transition:
-    background 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    outline-color 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-  outline: 4px solid transparent;
-}
-
-.top-nav-wrap.is-scrolled .top-nav-capsule {
-  background: rgba(11, 13, 18, 0.94);
-  border-color: rgba(255, 255, 255, 0.14);
-  border-top-color: rgba(255, 255, 255, 0.24);
-  outline: 4px solid rgba(7, 8, 10, 0.78);
-}
-
-.top-nav-wrap.is-scrolled .nav-links {
-  gap: 0;
-  font-size: 12px;
-}
-
-.top-nav-wrap.is-scrolled .nav-links a {
-  padding: 4px 7px;
-}
-
-.top-nav-wrap.is-scrolled .nav-icon-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-}
-
-.top-nav-wrap.is-scrolled .btn-capsule-cta {
-  height: 28px;
-  padding: 0 11px;
-  font-size: 11.8px;
-  border-radius: 7px;
+  outline: 4px solid rgba(7, 8, 10, calc(var(--nav-p) * 0.78));
+  will-change: max-width, height;
 }
 
 [data-theme="daylight"] .top-nav-capsule {
-  border-color: rgba(20, 21, 24, 0.13);
-  border-top-color: rgba(255, 255, 255, 0.9);
-  background: rgba(250, 248, 243, 0.86);
-}
-
-[data-theme="daylight"] .top-nav-wrap.is-scrolled .top-nav-capsule {
-  background: rgba(252, 250, 246, 0.96);
-  border-color: rgba(20, 21, 24, 0.19);
-  outline: 4px solid rgba(245, 242, 234, 0.84);
+  border-color: rgba(20, 21, 24, calc(0.13 + var(--nav-p) * 0.06));
+  border-top-color: rgba(255, 255, 255, 0.92);
+  background: rgba(250, 248, 243, calc(0.86 + var(--nav-p) * 0.10));
+  outline: 4px solid rgba(245, 242, 234, calc(var(--nav-p) * 0.84));
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+}
+
+.top-nav-capsule .brand {
+  transform: scale(calc(1 - var(--nav-p) * 0.07));
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .brand-glyph {
@@ -347,17 +316,19 @@ kbd {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: calc(3px - var(--nav-p) * 2px);
   font-size: 13px;
   color: var(--ink-2);
-  transition: gap 0.55s cubic-bezier(0.22, 1, 0.36, 1), font-size 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(calc(1 - var(--nav-p) * 0.07));
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .nav-links a {
-  padding: 5px 10px;
+  padding: 5px calc(10px - var(--nav-p) * 2px);
   border-radius: 7px;
   white-space: nowrap;
-  transition: color 0.16s ease, background 0.16s ease, padding 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 0.16s ease, background 0.16s ease;
 }
 
 .nav-links a:hover {
@@ -372,7 +343,10 @@ kbd {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px - var(--nav-p) * 2px);
+  transform: scale(calc(1 - var(--nav-p) * 0.07));
+  transform-origin: right center;
+  will-change: transform;
 }
 
 /* Raw borderless icon buttons (GitHub + Theme Morph) */
@@ -387,11 +361,7 @@ kbd {
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  transition:
-    color 0.16s ease,
-    transform 0.16s ease,
-    width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 0.16s ease, transform 0.16s ease;
 }
 
 .nav-icon-btn:hover {
@@ -449,7 +419,7 @@ kbd {
   letter-spacing: -0.01em;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: opacity 0.15s ease, transform 0.15s ease, height 0.55s cubic-bezier(0.22, 1, 0.36, 1), padding 0.55s cubic-bezier(0.22, 1, 0.36, 1), font-size 0.55s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
 [data-theme="daylight"] .btn-capsule-cta {
@@ -3304,13 +3274,10 @@ kbd {
   }
   .top-nav-capsule {
     max-width: 100%;
-    height: 48px;
+    height: calc(48px - var(--nav-p) * 4px);
     padding: 0 8px 0 12px;
     border-radius: 13px;
     gap: 8px;
-  }
-  .top-nav-wrap.is-scrolled .top-nav-capsule {
-    height: 44px;
   }
   .brand-name {
     font-size: 13.5px;

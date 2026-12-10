@@ -149,24 +149,23 @@
     btn.addEventListener("click", () => setTheme(btn.getAttribute("data-set-theme")));
   });
 
-  // --- SCROLL-AWARE NAVBAR SCRIM & SLOW DAMPED COMPACT CAPSULE MORPH ---
+  // --- SCROLL-AWARE NAVBAR SCRIM & UNIFIED 60FPS DAMPED CAPSULE MORPH ---
   const topNavWrap = document.querySelector(".top-nav-wrap");
   if (topNavWrap) {
     let navP = 0;
     let navRaf = null;
-    const getTargetNavP = () => Math.max(0, Math.min(1, window.scrollY / 320));
+    const getTargetNavP = () => Math.max(0, Math.min(1, window.scrollY / 280));
     const stepNavMorph = () => {
       const target = getTargetNavP();
-      // ~60% slower damped inertia glide into compact floating pill
-      navP += (target - navP) * 0.065;
-      if (Math.abs(target - navP) < 0.002) {
+      // Single damped ease across capsule, logo, links, icons & CTA in exact lockstep
+      navP += (target - navP) * 0.085;
+      if (Math.abs(target - navP) < 0.001) {
         navP = target;
         navRaf = null;
       } else {
         navRaf = requestAnimationFrame(stepNavMorph);
       }
       topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
-      topNavWrap.classList.toggle("is-scrolled", navP > 0.28);
     };
     const onNavScroll = () => {
       if (!navRaf) navRaf = requestAnimationFrame(stepNavMorph);
@@ -174,7 +173,6 @@
     window.addEventListener("scroll", onNavScroll, { passive: true });
     navP = getTargetNavP();
     topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
-    topNavWrap.classList.toggle("is-scrolled", navP > 0.28);
   }
 
   // --- SCROLL REVEAL OBSERVER ---
