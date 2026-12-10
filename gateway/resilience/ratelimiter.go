@@ -23,20 +23,34 @@ func NewTokenBucket(capacity float64, refillPerSecond float64) *TokenBucket {
 	}
 }
 
+func (b *TokenBucket) refillLocked(now time.Time) {
+	elapsed := now.Sub(b.lastRefill).Seconds()
+	if elapsed > 0 {
+		b.tokens = math.Min(b.capacity, b.tokens+(elapsed*b.refillPerSecond))
+		b.lastRefill = now
+	}
+}
+
 func (b *TokenBucket) Allow() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	now := time.Now()
-	elapsed := now.Sub(b.lastRefill).Seconds()
-
-	// Refill tokens based on elapsed time, capped at capacity
-	b.tokens = math.Min(b.capacity, b.tokens+(elapsed*b.refillPerSecond))
-	b.lastRefill = now
+	b.refillLocked(time.Now())
 
 	if b.tokens >= 1 {
 		b.tokens--
 		return true
 	}
 	return false
+}
+
+func (b *TokenBucket) Remaining() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.refillLocked(time.Now())
+	return int(math.Floor(b.tokens))
+}
+
+func (b *TokenBucket) Capacity() int {
+	return int(math.Floor(b.capacity))
 }

@@ -13,6 +13,19 @@ const (
 	HalfOpen
 )
 
+func (s State) String() string {
+	switch s {
+	case Closed:
+		return "CLOSED"
+	case Open:
+		return "OPEN"
+	case HalfOpen:
+		return "HALF_OPEN"
+	default:
+		return "UNKNOWN"
+	}
+}
+
 type CircuitBreaker struct {
 	mu                sync.Mutex
 	state             State
@@ -29,6 +42,24 @@ func NewCircuitBreaker(failureThreshold int, windowDuration time.Duration, openD
 		failureThreshold: failureThreshold,
 		windowDuration:   windowDuration,
 		openDuration:     openDuration,
+	}
+}
+
+// CanAttempt performs a read-only eligibility check WITHOUT mutating Open -> HalfOpen.
+// Use this when filtering candidates by cost/rate-limit before committing to a provider.
+func (cb *CircuitBreaker) CanAttempt() bool {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+
+	switch cb.state {
+	case Closed:
+		return true
+	case Open:
+		return time.Since(cb.openedAt) > cb.openDuration
+	case HalfOpen:
+		return false
+	default:
+		return true
 	}
 }
 
@@ -79,8 +110,48 @@ func (cb *CircuitBreaker) RecordSuccess() {
 	cb.failureTimestamps = nil
 }
 
+// ReleaseProbe safely reverts an aborted HalfOpen probe (e.g., client canceled context)
+// back to an expired Open state so the next healthy request can probe instead of deadlocking HalfOpen.
+func (cb *CircuitBreaker) ReleaseProbe() {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+	if cb.state == HalfOpen {
+		cb.state = Open
+		cb.openedAt = time.Now().Add(-cb.openDuration - time.Millisecond)
+	}
+}
+
+// ForceOpen manually trips the circuit breaker (used for chaos testing & emergency provider quarantine).
+func (cb *CircuitBreaker) ForceOpen() {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+	cb.state = Open
+	cb.openedAt = time.Now()
+}
+
+// Reset manually closes the circuit breaker and clears failure history.
+func (cb *CircuitBreaker) Reset() {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+	cb.state = Closed
+	cb.failureTimestamps = nil
+}
+
 func (cb *CircuitBreaker) State() State {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
 	return cb.state
+}
+
+func (cb *CircuitBreaker) RecentFailures() int {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+	cutoff := time.Now().Add(-cb.windowDuration)
+	count := 0
+	for _, ts := range cb.failureTimestamps {
+		if ts.After(cutoff) {
+			count++
+		}
+	}
+	return count
 }
