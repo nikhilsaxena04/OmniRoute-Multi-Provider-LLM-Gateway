@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,20 +16,32 @@ import (
 	"github.com/nikhilsaxena04/omni-router/provider"
 )
 
+var compareLogMu sync.Mutex
+
 type CompareRequest struct {
-	Prompt string `json:"prompt"`
+	Prompt      string             `json:"prompt,omitempty"`
+	Messages    []provider.Message `json:"messages,omitempty"`
+	Providers   []string           `json:"providers,omitempty"` // Optional subset filter
+	Temperature *float64           `json:"temperature,omitempty"`
+	MaxTokens   *int               `json:"max_tokens,omitempty"`
 }
 
 type ProviderResult struct {
-	Provider string             `json:"provider"`
-	Response *provider.Response `json:"response,omitempty"`
-	Error    string             `json:"error,omitempty"`
-	Latency  string             `json:"latency"`
-	Cost     float64            `json:"cost,omitempty"`
+	Provider     string             `json:"provider"`
+	Model        string             `json:"model"`
+	Tier         string             `json:"tier,omitempty"`
+	Response     *provider.Response `json:"response,omitempty"`
+	Error        string             `json:"error,omitempty"`
+	Latency      string             `json:"latency"`
+	LatencyMs    float64            `json:"latency_ms"`
+	TokensPerSec float64            `json:"tokens_per_sec,omitempty"`
+	Cost         float64            `json:"cost"`
 }
 
 type CompareResponse struct {
-	Results []ProviderResult `json:"results"`
+	Prompt      string           `json:"prompt"`
+	TotalWallMs int64            `json:"total_wall_ms"`
+	Results     []ProviderResult `json:"results"`
 }
 
 type CompareHandler struct {
@@ -40,43 +53,78 @@ type CompareHandler struct {
 
 func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeJSONError(w, http.StatusMethodNotAllowed, "invalid_request_error", "Method not allowed (use POST)")
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	var req CompareRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON body", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Invalid JSON body: "+err.Error())
 		return
 	}
 
-	// 60 seconds strict timeout
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	chatReq := provider.ChatRequest{
+		Prompt:      req.Prompt,
+		Messages:    req.Messages,
+		Temperature: req.Temperature,
+		MaxTokens:   req.MaxTokens,
+	}
+	if len(chatReq.NormalizedMessages()) == 0 {
+		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either 'prompt' or 'messages' is required")
+		return
+	}
+
+	selected := h.Providers
+	if len(req.Providers) > 0 {
+		filter := make(map[string]bool, len(req.Providers))
+		for _, name := range req.Providers {
+			filter[strings.ToLower(strings.TrimSpace(name))] = true
+		}
+		filtered := make([]provider.Provider, 0, len(req.Providers))
+		for _, p := range h.Providers {
+			if filter[strings.ToLower(p.Name())] || filter[strings.ToLower(p.Model())] {
+				filtered = append(filtered, p)
+			}
+		}
+		if len(filtered) > 0 {
+			selected = filtered
+		}
+	}
+
+	wallStart := time.Now()
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 
-	results := make([]ProviderResult, len(h.Providers))
+	results := make([]ProviderResult, len(selected))
 	var wg sync.WaitGroup
 
-	for i, p := range h.Providers {
+	for i, p := range selected {
 		wg.Add(1)
-
-		// Capture loop variables
 		go func(idx int, prov provider.Provider) {
 			defer wg.Done()
 
+			tier := ""
+			if prov.Config() != nil {
+				tier = prov.Config().Tier
+			}
+
 			start := time.Now()
-			resp, err := prov.Complete(ctx, req.Prompt)
+			resp, err := prov.Complete(ctx, chatReq)
 			dur := time.Since(start)
-			latency := dur.String()
+			latMs := float64(dur.Microseconds()) / 1000.0
 
 			if err != nil {
 				metrics.RequestsTotal.WithLabelValues("/v1/compare", prov.Name(), "500").Inc()
 				metrics.LatencyHistogram.WithLabelValues("/v1/compare", prov.Name()).Observe(dur.Seconds())
 
 				results[idx] = ProviderResult{
-					Provider: prov.Name(),
-					Error:    err.Error(),
-					Latency:  latency,
+					Provider:  prov.Name(),
+					Model:     prov.Model(),
+					Tier:      tier,
+					Error:     err.Error(),
+					Latency:   dur.Round(time.Millisecond).String(),
+					LatencyMs: latMs,
 				}
 				return
 			}
@@ -87,44 +135,69 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			cost := 0.0
 			if h.Pricing != nil {
 				cost = h.Pricing.CalculateCost(prov.Name(), resp.InputTokens, resp.OutputTokens)
-				resp.Cost = cost
-				resp.Provider = prov.Name()
+			}
+			resp.Cost = cost
+			resp.Provider = prov.Name()
+			if resp.Model == "" {
+				resp.Model = prov.Model()
+			}
+
+			metrics.TokensTotal.WithLabelValues(prov.Name(), "input").Add(float64(resp.InputTokens))
+			metrics.TokensTotal.WithLabelValues(prov.Name(), "output").Add(float64(resp.OutputTokens))
+			if cost > 0 {
+				metrics.CostUSDTotal.WithLabelValues(prov.Name()).Add(cost)
+			}
+
+			tps := 0.0
+			if dur.Seconds() > 0 && resp.OutputTokens > 0 {
+				tps = float64(resp.OutputTokens) / dur.Seconds()
 			}
 
 			results[idx] = ProviderResult{
-				Provider: prov.Name(),
-				Response: resp,
-				Latency:  latency,
-				Cost:     cost,
+				Provider:     prov.Name(),
+				Model:        resp.Model,
+				Tier:         tier,
+				Response:     resp,
+				Latency:      dur.Round(time.Millisecond).String(),
+				LatencyMs:    latMs,
+				TokensPerSec: tps,
+				Cost:         cost,
 			}
 
-			// Fire-and-forget: async cloud logging and tracing per provider
+			promptText := chatReq.LastUserPrompt()
 			if h.Logger != nil {
-				h.Logger.LogRequest(req.Prompt, prov.Name(), resp.InputTokens, resp.OutputTokens, cost, dur.Milliseconds())
+				h.Logger.LogRequest(promptText, prov.Name(), resp.InputTokens, resp.OutputTokens, cost, dur.Milliseconds())
 			}
 			if h.Tracer != nil {
-				h.Tracer.TraceGeneration(req.Prompt, resp.Text, prov.Name(), prov.Name(), resp.InputTokens, resp.OutputTokens, cost, dur.Milliseconds())
+				h.Tracer.TraceGeneration(promptText, resp.Text, prov.Name(), resp.Model, resp.InputTokens, resp.OutputTokens, cost, dur.Milliseconds())
 			}
 		}(i, p)
 	}
 
-	// Wait for all providers to return (or hit the timeout)
 	wg.Wait()
 
-	jsonResponse, _ := json.Marshal(CompareResponse{Results: results})
+	outPayload := CompareResponse{
+		Prompt:      chatReq.LastUserPrompt(),
+		TotalWallMs: time.Since(wallStart).Milliseconds(),
+		Results:     results,
+	}
+	jsonResponse, _ := json.Marshal(outPayload)
 
-	// Fire-and-forget: append to local log file
-	go func(payload []byte) {
-		f, err := os.OpenFile("compare_logs.jsonl", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err == nil {
+	// Opt-in mutex-guarded JSONL audit file (off by default to keep containers stateless)
+	if logFile := strings.TrimSpace(os.Getenv("COMPARE_LOG_FILE")); logFile != "" {
+		go func(path string, payload []byte) {
+			compareLogMu.Lock()
+			defer compareLogMu.Unlock()
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+			if err != nil {
+				slog.Warn("Failed to write compare log file", "path", path, "error", err)
+				return
+			}
 			defer f.Close()
-			payload = append(payload, '\n')
-			f.Write(payload)
-		} else {
-			slog.Warn("Failed to write to local compare log", "error", err)
-		}
-	}(jsonResponse)
+			_, _ = f.Write(append(payload, '\n'))
+		}(logFile, jsonResponse)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(jsonResponse)
+	_, _ = w.Write(jsonResponse)
 }
