@@ -34,14 +34,16 @@ func Handler() http.Handler {
 				return
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+			w.Header().Set("Pragma", "no-cache")
+			w.Header().Set("Expires", "0")
 			_, _ = w.Write(data)
 			return
 		}
 
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = path
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 		fileServer.ServeHTTP(w, r2)
 	})
 }
