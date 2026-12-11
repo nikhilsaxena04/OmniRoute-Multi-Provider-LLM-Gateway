@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-//go:embed index.html styles.css app.js bg_cinema.js
+//go:embed index.html tokens.css styles.css ui_kit.js app.js bg_cinema.js
 var assets embed.FS
 
 // Handler serves the embedded zero-dependency OmniRoute Switchboard UI at / and /ui/*.

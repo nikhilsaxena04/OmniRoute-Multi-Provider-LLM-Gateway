@@ -310,11 +310,9 @@
       els.arenaCountPill.textContent = `${knownProviders.length} Active`;
 
       const hasReqs = (data.requests || 0) > 0;
-      const hitPct = data.hit_rate !== null && data.hit_rate !== undefined ? `${Number(data.hit_rate).toFixed(1)}%` : "—";
-      const savedStr = hasReqs ? `$${Number(data.usd_saved || 0).toFixed(2)}` : "—";
-      const avgCachedStr = data.avg_cached_ms !== null && data.avg_cached_ms !== undefined
-        ? (data.avg_cached_ms < 10 ? `${Number(data.avg_cached_ms).toFixed(1)} ms` : `${Math.round(data.avg_cached_ms)} ms`)
-        : "—";
+      const hitPct = window.OmniUI.formatPct(data.hit_rate);
+      const savedStr = hasReqs ? window.OmniUI.formatUSD(data.usd_saved || 0) : "—";
+      const avgCachedStr = window.OmniUI.formatMs(data.avg_cached_ms);
 
       els.appHitRate.textContent = hitPct;
       els.appSaved.textContent = savedStr;
@@ -326,7 +324,7 @@
       // Cache Lab Tab metrics
       els.cacheAvgMs.textContent = avgCachedStr;
       els.cacheHitPct.textContent = hitPct;
-      els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? String(data.cache_entries ?? 0) : "—";
+      els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? window.OmniUI.formatCount(data.cache_entries ?? 0) : "—";
       els.cacheSavedTotal.textContent = savedStr;
       const ex = data.l1_hits || 0;
       const sm = data.l2_hits || 0;
