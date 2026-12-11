@@ -59,6 +59,7 @@ qa_*.png
 semgrep.sarif
 .knip.cache/
 node_modules/
+scripts/shots/package-lock.json
 
 # Personal Docs
 learning_log.md

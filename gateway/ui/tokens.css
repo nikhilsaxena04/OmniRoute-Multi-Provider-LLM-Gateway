@@ -1,5 +1,11 @@
 /* OmniRoute Design System — Unified Light & Dark Tokens + UI Components */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root,
 [data-theme="dark"],
 [data-theme="obsidian"] {

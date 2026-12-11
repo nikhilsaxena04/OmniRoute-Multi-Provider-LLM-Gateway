@@ -949,3 +949,17 @@
     padding-bottom: 64px;
   }
 }
+
+@media (max-width: 520px) {
+  .prov-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .prov-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .studio-controls .select-field {
+    min-width: 100%;
+  }
+}

@@ -627,3 +627,18 @@ body {
     align-items: flex-start;
   }
 }
+
+@media (max-width: 480px) {
+  .nav-right {
+    gap: 6px;
+  }
+  .nav-link {
+    padding: 0 8px;
+  }
+  .nav-gh-label {
+    display: none;
+  }
+  .trace-providers-mini {
+    grid-template-columns: 1fr;
+  }
+}
