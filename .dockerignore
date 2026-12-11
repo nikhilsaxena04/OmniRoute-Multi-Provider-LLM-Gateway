@@ -1,0 +1,14 @@
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.agents
+docs/shots
+docs/slides
+docs/media
+scripts/deck/assets
+scripts/deck/deck.html
+scripts/shots/node_modules
+gateway/omni-router
+gateway/compare_logs.jsonl
+*.log

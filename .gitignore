@@ -9,13 +9,23 @@ coverage.*
 # Environment & secrets
 .env
 .env.*
-.env*.local
+**/.env
+**/.env.*
 !.env.example
 *.pem
 *.key
 *.crt
 *.p12
 *.pfx
+*.secret
+credentials*.json
+service-account*.json
+
+# Temporary backups & logs
+*.bak
+*.orig
+*.tmp
+scripts/deck/*.log
 
 # IDE & Editors
 .vscode/
