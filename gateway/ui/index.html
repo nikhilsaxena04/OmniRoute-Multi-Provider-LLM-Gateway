@@ -22,6 +22,15 @@
   <div class="site-cinema-veil" aria-hidden="true"></div>
   <div class="site-scroll-scrim" id="siteScrollScrim" aria-hidden="true"></div>
 
+  <!-- COLD START BANNER (Shown only if /healthz takes >1.5s) -->
+  <div id="coldStartBanner" class="cold-start-banner hidden" role="status" aria-live="polite">
+    <div class="cold-start-inner">
+      <span class="cold-start-dot" aria-hidden="true"></span>
+      <span>Waking the demo server (free tier) — about 30s</span>
+      <span class="cold-start-bar" aria-hidden="true"><i></i></span>
+    </div>
+  </div>
+
   <!-- FLOATING NAVIGATION -->
   <header class="top-nav-wrap">
     <div class="top-nav-capsule">
@@ -113,6 +122,13 @@
           <span class="sep">&middot;</span>
           <span>Routes to any provider</span>
         </div>
+        <div class="public-proof-strip hidden" id="publicProofStrip">
+          <span><strong id="pubReqCount">&mdash;</strong> requests served</span>
+          <span class="sep">&middot;</span>
+          <span><strong id="pubCachedMs">&mdash;</strong> avg cached</span>
+          <span class="sep">&middot;</span>
+          <span><strong id="pubFailovers">&mdash;</strong> failovers handled</span>
+        </div>
       </div>
 
       <!-- Right 3D Perspective Showcase (Famous Models Topology + Frosted Cmd+K Keycaps) -->
@@ -123,12 +139,12 @@
               <div class="mac-dots">
                 <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
               </div>
-              <span class="win-title">OmniRoute Switchboard / live-traffic / route-graph</span>
-              <span class="win-badge-live">LIVE TOPOLOGY</span>
+              <span class="win-title">OmniRoute Switchboard / example-trace</span>
+              <span class="win-badge-live">Example trace</span>
             </div>
 
             <div class="hero-graph-stage">
-              <div class="graph-heading">LIVE ROUTING GRAPH</div>
+              <div class="graph-heading">Example routing trace</div>
               <!-- Crisp SVG Topology Showcase (Famous Models) -->
               <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg"
                 role="img"
@@ -509,9 +525,9 @@
           <span id="activeBreadcrumb">switchboard</span>
         </div>
         <div class="app-top-telemetry">
-          <span class="mini-kpi"><span class="ok-dot"></span><strong id="appHealthy">4/4</strong> Healthy</span>
-          <span class="mini-kpi">Hit <strong id="appHitRate">0.0%</strong></span>
-          <span class="mini-kpi">Saved <strong class="kpi-green" id="appSaved">$0.000000</strong></span>
+          <span class="mini-kpi"><span class="ok-dot"></span><strong id="appHealthy">&mdash;</strong> Healthy</span>
+          <span class="mini-kpi">Hit <strong id="appHitRate">&mdash;</strong></span>
+          <span class="mini-kpi">Saved <strong class="kpi-green" id="appSaved">&mdash;</strong></span>
           <button type="button" class="app-search-trigger" id="appCmdKBtn">
             <span>Search or trip...</span>
             <kbd><span class="mod-key">Ctrl</span> K</kbd>
@@ -612,15 +628,15 @@
                 <div class="graph-stat-strip">
                   <div>
                     <span>Hit Rate</span>
-                    <strong id="sbHitRate">0.0%</strong>
+                    <strong id="sbHitRate">&mdash;</strong>
                   </div>
                   <div>
                     <span>L1 / L2</span>
-                    <strong id="sbHitSplit">0 / 0</strong>
+                    <strong id="sbHitSplit">&mdash;</strong>
                   </div>
                   <div>
                     <span>Saved USD</span>
-                    <strong class="kpi-green" id="sbSaved">$0.000000</strong>
+                    <strong class="kpi-green" id="sbSaved">&mdash;</strong>
                   </div>
                 </div>
               </div>
@@ -741,19 +757,19 @@
             <div class="cache-kpi-strip">
               <div class="kpi-box">
                 <span>AVG CACHED LATENCY</span>
-                <strong id="cacheAvgMs">&lt;2 ms</strong>
+                <strong id="cacheAvgMs">&mdash;</strong>
               </div>
               <div class="kpi-box">
                 <span>CACHE HIT RATE</span>
-                <strong id="cacheHitPct">0.0%</strong>
+                <strong id="cacheHitPct">&mdash;</strong>
               </div>
               <div class="kpi-box">
                 <span>STORED VECTORS</span>
-                <strong id="cacheEntriesCount">0</strong>
+                <strong id="cacheEntriesCount">&mdash;</strong>
               </div>
               <div class="kpi-box">
                 <span>EST. USD SAVED</span>
-                <strong class="kpi-green" id="cacheSavedTotal">$0.000000</strong>
+                <strong class="kpi-green" id="cacheSavedTotal">&mdash;</strong>
               </div>
             </div>
 

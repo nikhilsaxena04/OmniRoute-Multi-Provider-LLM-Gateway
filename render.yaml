@@ -11,6 +11,8 @@ services:
         value: "8787"
       - key: UI_ENABLED
         value: "true"
+      - key: DEMO_MODE
+        value: "true"
       - key: CACHE_ENABLED
         value: "true"
       - key: CACHE_BACKEND

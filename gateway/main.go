@@ -16,6 +16,7 @@ import (
 
 	"github.com/nikhilsaxena04/omni-router/cache"
 	"github.com/nikhilsaxena04/omni-router/config"
+	"github.com/nikhilsaxena04/omni-router/demo"
 	"github.com/nikhilsaxena04/omni-router/handlers"
 	"github.com/nikhilsaxena04/omni-router/middleware"
 	"github.com/nikhilsaxena04/omni-router/provider"
@@ -115,6 +116,7 @@ func main() {
 	rtr := router.NewRouter(&cfg.Routing, &cfg.Pricing, allProviders)
 	cacheEngine := cache.NewEngine(cfg.Cache)
 	embedder := cache.SelectEmbedder(cfg.Cache.Embedding)
+	demoMgr := demo.NewManager(cfg.DemoMode)
 	clientLimiter := middleware.NewClientRateLimiter(cfg.Routing.ClientRateLimitRPM, cfg.Routing.ClientBurst)
 
 	supabaseLogger := middleware.NewSupabaseLogger(
@@ -133,6 +135,7 @@ func main() {
 		"cache_enabled", cfg.Cache.Enabled,
 		"cache_backend", cfg.Cache.Backend,
 		"ui_enabled", cfg.UIEnabled,
+		"demo_mode", cfg.DemoMode,
 	)
 
 	startedAt := time.Now()
@@ -157,7 +160,7 @@ func main() {
 
 	// Protected API Handlers (Auth + Token-Bucket Client Rate Limiter)
 	protect := func(h http.Handler) http.Handler {
-		return middleware.Auth(cfg.GatewayAPIKey, clientLimiter.Wrap(h))
+		return middleware.Auth(cfg.GatewayAPIKey, demoMgr, clientLimiter.Wrap(h))
 	}
 
 	mux.Handle("/v1/chat/completions", protect(&handlers.ChatHandler{
@@ -166,12 +169,14 @@ func main() {
 		Pricing: &cfg.Pricing,
 		Logger:  supabaseLogger,
 		Tracer:  langfuseTracer,
+		Demo:    demoMgr,
 	}))
 	mux.Handle("/v1/compare", protect(&handlers.CompareHandler{
 		Providers: allProviders,
 		Pricing:   &cfg.Pricing,
 		Logger:    supabaseLogger,
 		Tracer:    langfuseTracer,
+		Demo:      demoMgr,
 	}))
 	mux.Handle("/v1/models", protect(&handlers.ModelsHandler{Router: rtr}))
 	mux.Handle("/v1/embeddings", protect(&handlers.EmbeddingsHandler{Embedder: embedder}))
@@ -181,17 +186,35 @@ func main() {
 		Config:           cfg,
 		StartedAt:        startedAt,
 		SkippedProviders: cfg.SkippedProviders,
+		Demo:             demoMgr,
 	}))
-	mux.Handle("/v1/cache", protect(&handlers.CacheAdminHandler{Cache: cacheEngine}))
-	mux.Handle("/v1/cache/stats", protect(&handlers.CacheAdminHandler{Cache: cacheEngine}))
-	mux.Handle("/v1/admin/circuit", protect(&handlers.CircuitAdminHandler{Router: rtr}))
+	mux.Handle("/v1/cache", protect(&handlers.CacheAdminHandler{Cache: cacheEngine, Demo: demoMgr}))
+	mux.Handle("/v1/cache/stats", protect(&handlers.CacheAdminHandler{Cache: cacheEngine, Demo: demoMgr}))
+	mux.Handle("/v1/admin/circuit", protect(&handlers.CircuitAdminHandler{Router: rtr, Demo: demoMgr}))
+
+	// Dashboard & Landing Stats Endpoints (session-aware)
+	mux.Handle("/api/stats", &handlers.StatsHandler{
+		Router:           rtr,
+		Cache:            cacheEngine,
+		Config:           cfg,
+		Demo:             demoMgr,
+		SkippedProviders: cfg.SkippedProviders,
+	})
+	mux.Handle("/api/stats/public", &handlers.PublicStatsHandler{Demo: demoMgr})
+	mux.Handle("/api/events", &handlers.EventsHandler{Demo: demoMgr})
 
 	// Prometheus Metrics
 	mux.Handle("/metrics", promhttp.Handler())
 
 	// Embedded Zero-Dependency Control-Plane Web UI (/ and /ui/*)
 	if cfg.UIEnabled {
-		uiHandler := ui.Handler()
+		uiBase := ui.Handler()
+		uiHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if cfg.DemoMode && (r.URL.Path == "/" || r.URL.Path == "/ui" || r.URL.Path == "/ui/" || r.URL.Path == "/index.html") {
+				demoMgr.EnsureSession(w, r)
+			}
+			uiBase.ServeHTTP(w, r)
+		})
 		mux.Handle("/ui/", uiHandler)
 		mux.Handle("/ui", uiHandler)
 		mux.Handle("/", uiHandler)

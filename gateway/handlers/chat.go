@@ -10,9 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nikhilsaxena04/omni-router/cache"
 	"github.com/nikhilsaxena04/omni-router/config"
+	"github.com/nikhilsaxena04/omni-router/demo"
 	"github.com/nikhilsaxena04/omni-router/metrics"
 	"github.com/nikhilsaxena04/omni-router/middleware"
 	"github.com/nikhilsaxena04/omni-router/provider"
@@ -27,6 +29,7 @@ type ChatHandler struct {
 	Pricing *config.PricingConfig
 	Logger  *middleware.SupabaseLogger
 	Tracer  *middleware.LangfuseTracer
+	Demo    *demo.Manager
 }
 
 type openAIChatResponse struct {
@@ -105,6 +108,55 @@ func writeJSONError(w http.ResponseWriter, status int, errType, msg string) {
 	})
 }
 
+func writeDemoRateLimitError(w http.ResponseWriter, msg string, retryAfterSec int) {
+	if retryAfterSec > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]any{
+			"message":           msg,
+			"type":              "rate_limit_error",
+			"code":              "demo_rate_limit",
+			"retry_after_seconds": retryAfterSec,
+		},
+	})
+}
+
+func (h *ChatHandler) prepareDemoScope(w http.ResponseWriter, r *http.Request, req provider.ChatRequest) (context.Context, string, string, bool) {
+	ctx := r.Context()
+	rawTenant := strings.TrimSpace(r.Header.Get("X-OmniRoute-Tenant"))
+	if h.Demo == nil {
+		return ctx, "", rawTenant, true
+	}
+
+	if h.Demo.IsDemoSessionRequest(r) {
+		if ok, msg, retrySec := h.Demo.CheckDemoRateLimit(r); !ok {
+			writeDemoRateLimitError(w, msg, retrySec)
+			return ctx, "", rawTenant, false
+		}
+		if utf8.RuneCountInString(req.LastUserPrompt()) > demo.MaxPromptRunes {
+			writeJSONError(w, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("Prompt exceeds the %d-character public demo limit.", demo.MaxPromptRunes))
+			return ctx, "", rawTenant, false
+		}
+		sid := h.Demo.EnsureSession(w, r)
+		effectiveTenant := "demo:" + sid
+		if rawTenant != "" {
+			effectiveTenant += ":" + rawTenant
+		}
+		h.Demo.RegisterPartition(sid, cache.BuildPartition(effectiveTenant, req.Model, req.SystemPrompt()))
+		ctx = router.WithSessionTrips(ctx, h.Demo.TrippedMap(sid))
+		return ctx, sid, effectiveTenant, true
+	}
+
+	sid := h.Demo.SessionIDFromRequest(r)
+	if sid != "" {
+		h.Demo.RegisterPartition(sid, cache.BuildPartition(rawTenant, req.Model, req.SystemPrompt()))
+	}
+	return ctx, sid, rawTenant, true
+}
+
 func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "invalid_request_error", "Method not allowed (use POST)")
@@ -123,10 +175,15 @@ func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, sid, tenantID, ok := h.prepareDemoScope(w, r, req)
+	if !ok {
+		return
+	}
+
 	if req.Stream {
-		h.handleStream(w, r, req)
+		h.handleStream(w, r.WithContext(ctx), req, sid, tenantID)
 	} else {
-		h.handleComplete(w, r, req)
+		h.handleComplete(w, r.WithContext(ctx), req, sid, tenantID)
 	}
 }
 
@@ -162,9 +219,8 @@ func isLegacyFormat(r *http.Request) bool {
 		strings.EqualFold(r.URL.Query().Get("format"), "legacy")
 }
 
-func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req provider.ChatRequest) {
+func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, tenantID string) {
 	start := time.Now()
-	tenantID := strings.TrimSpace(r.Header.Get("X-OmniRoute-Tenant"))
 	cacheDirective := strings.TrimSpace(r.Header.Get("X-OmniRoute-Cache"))
 	strategyOverride := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
 	thresholdOverride := parseThresholdOverride(r)
@@ -175,6 +231,7 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 		res := h.Cache.Lookup(r.Context(), tenantID, req, cacheDirective, thresholdOverride)
 		cacheOutcome = string(res.Outcome)
 		if (res.Outcome == cache.OutcomeExactHit || res.Outcome == cache.OutcomeSemanticHit) && res.Entry != nil {
+			durMs := float64(time.Since(start).Microseconds()) / 1000.0
 			latencyMs := time.Since(start).Milliseconds()
 			ent := res.Entry
 			telemetry := omniRouteTelemetry{
@@ -189,6 +246,21 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 			}
 			setTelemetryHeaders(w, telemetry)
 			metrics.RequestsTotal.WithLabelValues("/v1/chat/completions", "cache:"+strings.ToLower(string(res.Outcome)), "200").Inc()
+			if h.Demo != nil {
+				h.Demo.RecordChat(sid, demo.RequestEvent{
+					Route:         "/v1/chat/completions",
+					Method:        "POST",
+					Provider:      ent.Provider,
+					Model:         ent.Model,
+					Cache:         string(res.Outcome),
+					Similarity:    res.Similarity,
+					Prompt:        req.LastUserPrompt(),
+					MatchedPrompt: ent.Prompt,
+					LatencyMs:     durMs,
+					CostSavedUSD:  ent.OriginalCost,
+					Status:        200,
+				})
+			}
 
 			w.Header().Set("Content-Type", "application/json")
 			if isLegacyFormat(r) {
@@ -225,11 +297,23 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 
 	// 2. Route through Circuit-Broken Failover Router
 	resp, err := h.Router.ExecuteComplete(r.Context(), req, strategyOverride)
+	durMs := float64(time.Since(start).Microseconds()) / 1000.0
 	latencyMs := time.Since(start).Milliseconds()
 	if err != nil {
 		status := http.StatusBadGateway
 		if !provider.IsRetryableError(err) {
 			status = http.StatusBadRequest
+		}
+		if h.Demo != nil {
+			h.Demo.RecordChat(sid, demo.RequestEvent{
+				Route:     "/v1/chat/completions",
+				Method:    "POST",
+				Cache:     cacheOutcome,
+				Prompt:    req.LastUserPrompt(),
+				LatencyMs: durMs,
+				Status:    status,
+				Message:   err.Error(),
+			})
 		}
 		writeJSONError(w, status, "upstream_provider_error", err.Error())
 		return
@@ -249,6 +333,20 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 		go h.Cache.Store(context.Background(), tenantID, req, cacheDirective, resp)
 	}
 	promptSummary := req.LastUserPrompt()
+	if h.Demo != nil {
+		h.Demo.RecordChat(sid, demo.RequestEvent{
+			Route:         "/v1/chat/completions",
+			Method:        "POST",
+			Provider:      resp.Provider,
+			Model:         resp.Model,
+			Cache:         cacheOutcome,
+			Prompt:        promptSummary,
+			LatencyMs:     durMs,
+			CostUSD:       resp.Cost,
+			FailoverCount: resp.FailoverCount,
+			Status:        200,
+		})
+	}
 	if h.Logger != nil {
 		h.Logger.LogRequest(promptSummary, resp.Provider, resp.InputTokens, resp.OutputTokens, resp.Cost, latencyMs)
 	}
@@ -267,6 +365,20 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 		CostUSD:       resp.Cost,
 		FailoverCount: resp.FailoverCount,
 		LatencyMs:     latencyMs,
+	}
+	if h.Demo != nil {
+		h.Demo.RecordChat(sid, demo.RequestEvent{
+			Route:         "/v1/chat/completions",
+			Method:        "POST",
+			Provider:      resp.Provider,
+			Model:         resp.Model,
+			Cache:         cacheOutcome,
+			Prompt:        promptSummary,
+			LatencyMs:     durMs,
+			CostUSD:       resp.Cost,
+			FailoverCount: resp.FailoverCount,
+			Status:        200,
+		})
 	}
 	setTelemetryHeaders(w, telemetry)
 	w.Header().Set("Content-Type", "application/json")
@@ -304,7 +416,7 @@ func writeSSEJSON(w http.ResponseWriter, flusher http.Flusher, payload any) {
 	flusher.Flush()
 }
 
-func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req provider.ChatRequest) {
+func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, tenantID string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeJSONError(w, http.StatusInternalServerError, "server_error", "Streaming not supported by response writer")
@@ -312,7 +424,6 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 	}
 
 	start := time.Now()
-	tenantID := strings.TrimSpace(r.Header.Get("X-OmniRoute-Tenant"))
 	cacheDirective := strings.TrimSpace(r.Header.Get("X-OmniRoute-Cache"))
 	strategyOverride := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
 	thresholdOverride := parseThresholdOverride(r)
@@ -327,6 +438,7 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 		cacheOutcome = string(res.Outcome)
 		if (res.Outcome == cache.OutcomeExactHit || res.Outcome == cache.OutcomeSemanticHit) && res.Entry != nil {
 			ent := res.Entry
+			durMs := float64(time.Since(start).Microseconds()) / 1000.0
 			telemetry := omniRouteTelemetry{
 				Provider:     ent.Provider,
 				Model:        ent.Model,
@@ -335,6 +447,21 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 				CostUSD:      0,
 				CostSavedUSD: ent.OriginalCost,
 				LatencyMs:    time.Since(start).Milliseconds(),
+			}
+			if h.Demo != nil {
+				h.Demo.RecordChat(sid, demo.RequestEvent{
+					Route:         "/v1/chat/completions",
+					Method:        "POST",
+					Provider:      ent.Provider,
+					Model:         ent.Model,
+					Cache:         string(res.Outcome),
+					Similarity:    res.Similarity,
+					Prompt:        req.LastUserPrompt(),
+					MatchedPrompt: ent.Prompt,
+					LatencyMs:     durMs,
+					CostSavedUSD:  ent.OriginalCost,
+					Status:        200,
+				})
 			}
 			setTelemetryHeaders(w, telemetry)
 			w.Header().Set("Content-Type", "text/event-stream")
@@ -426,9 +553,21 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 	}
 
 	outcome := <-doneChan
+	durMs := float64(time.Since(start).Microseconds()) / 1000.0
 	latencyMs := time.Since(start).Milliseconds()
 
 	if outcome.err != nil {
+		if h.Demo != nil {
+			h.Demo.RecordChat(sid, demo.RequestEvent{
+				Route:     "/v1/chat/completions",
+				Method:    "POST",
+				Cache:     cacheOutcome,
+				Prompt:    req.LastUserPrompt(),
+				LatencyMs: durMs,
+				Status:    http.StatusBadGateway,
+				Message:   outcome.err.Error(),
+			})
+		}
 		if legacySSE {
 			fmt.Fprintf(w, "data: [ERROR] %v\n\n", outcome.err)
 		} else {
@@ -480,6 +619,20 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 		go h.Cache.Store(context.Background(), tenantID, req, cacheDirective, synthResp)
 	}
 	promptSummary := req.LastUserPrompt()
+	if h.Demo != nil {
+		h.Demo.RecordChat(sid, demo.RequestEvent{
+			Route:         "/v1/chat/completions",
+			Method:        "POST",
+			Provider:      provName,
+			Model:         modelName,
+			Cache:         cacheOutcome,
+			Prompt:        promptSummary,
+			LatencyMs:     durMs,
+			CostUSD:       cost,
+			FailoverCount: failovers,
+			Status:        200,
+		})
+	}
 	if h.Logger != nil {
 		h.Logger.LogRequest(promptSummary, provName, inTokens, outTokens, cost, latencyMs)
 	}

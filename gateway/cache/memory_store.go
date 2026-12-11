@@ -155,6 +155,30 @@ func (s *MemoryStore) Count() int {
 	return len(s.byKey)
 }
 
+func (s *MemoryStore) CountPartitions(partitions []string) int {
+	if len(partitions) == 0 {
+		return 0
+	}
+	set := make(map[string]struct{}, len(partitions))
+	for _, p := range partitions {
+		set[p] = struct{}{}
+	}
+	now := time.Now()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	count := 0
+	for elem := s.lru.Front(); elem != nil; elem = elem.Next() {
+		ent := elem.Value.(*Entry)
+		if now.After(ent.ExpiresAt) {
+			continue
+		}
+		if _, ok := set[ent.Partition]; ok {
+			count++
+		}
+	}
+	return count
+}
+
 func (s *MemoryStore) removeElementLocked(elem *list.Element) {
 	if elem == nil {
 		return

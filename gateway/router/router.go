@@ -15,6 +15,25 @@ import (
 	"github.com/nikhilsaxena04/omni-router/resilience"
 )
 
+type sessionTripsKey struct{}
+
+// WithSessionTrips scopes simulated circuit trips to a single request context without mutating global circuits.
+func WithSessionTrips(ctx context.Context, tripped map[string]bool) context.Context {
+	if len(tripped) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionTripsKey{}, tripped)
+}
+
+// SessionTripsFromContext returns any session-scoped simulated circuit trips attached to ctx.
+func SessionTripsFromContext(ctx context.Context) map[string]bool {
+	if ctx == nil {
+		return nil
+	}
+	v, _ := ctx.Value(sessionTripsKey{}).(map[string]bool)
+	return v
+}
+
 type ProviderEntry struct {
 	Provider provider.Provider
 	Circuit  *resilience.CircuitBreaker
@@ -157,9 +176,6 @@ func (r *Router) Snapshots() []ProviderSnapshot {
 
 	for name, entry := range r.providers {
 		ewma, calls, errs, lastErr := entry.Stats()
-		if ewma == 0 && entry.Provider.Config() != nil && entry.Provider.Config().SimulatedLatencyMs > 0 {
-			ewma = float64(entry.Provider.Config().SimulatedLatencyMs)
-		}
 		var inPrice, outPrice float64
 		if r.pricing != nil {
 			if pr, ok := r.pricing.Pricing[name]; ok {
@@ -232,10 +248,11 @@ func (r *Router) estimatedLatencyOf(entry *ProviderEntry) float64 {
 }
 
 // buildCandidates constructs the failover execution plan without mutating any Half-Open circuit states.
-func (r *Router) buildCandidates(requestedModel, strategyOverride string) []string {
+func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOverride string) []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
+	sessionTrips := SessionTripsFromContext(ctx)
 	reqTarget := strings.TrimSpace(requestedModel)
 	strategy := r.cfg.Strategy
 	if strategyOverride != "" {
@@ -272,7 +289,7 @@ func (r *Router) buildCandidates(requestedModel, strategyOverride string) []stri
 			continue
 		}
 		metrics.CircuitState.WithLabelValues(name).Set(float64(entry.Circuit.State()))
-		if !entry.Circuit.CanAttempt() {
+		if sessionTrips[name] || !entry.Circuit.CanAttempt() {
 			continue
 		}
 		base = append(base, name)
@@ -320,7 +337,7 @@ func (r *Router) buildCandidates(requestedModel, strategyOverride string) []stri
 				}
 			}
 		}
-		if pinned != "" && r.providers[pinned].Circuit.CanAttempt() {
+		if pinned != "" && !sessionTrips[pinned] && r.providers[pinned].Circuit.CanAttempt() {
 			reordered := []string{pinned}
 			for _, n := range base {
 				if n != pinned {
@@ -335,7 +352,7 @@ func (r *Router) buildCandidates(requestedModel, strategyOverride string) []stri
 }
 
 func (r *Router) ExecuteComplete(ctx context.Context, req provider.ChatRequest, strategyOverride string) (*provider.Response, error) {
-	candidates := r.buildCandidates(req.Model, strategyOverride)
+	candidates := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("all providers unavailable (circuits open)")
 	}
@@ -423,7 +440,7 @@ type StreamResult struct {
 func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, strategyOverride string, out chan<- provider.Chunk) (*StreamResult, error) {
 	defer close(out)
 
-	candidates := r.buildCandidates(req.Model, strategyOverride)
+	candidates := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("all providers unavailable (circuits open)")
 	}

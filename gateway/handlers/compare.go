@@ -3,14 +3,17 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nikhilsaxena04/omni-router/config"
+	"github.com/nikhilsaxena04/omni-router/demo"
 	"github.com/nikhilsaxena04/omni-router/metrics"
 	"github.com/nikhilsaxena04/omni-router/middleware"
 	"github.com/nikhilsaxena04/omni-router/provider"
@@ -49,6 +52,7 @@ type CompareHandler struct {
 	Pricing   *config.PricingConfig
 	Logger    *middleware.SupabaseLogger
 	Tracer    *middleware.LangfuseTracer
+	Demo      *demo.Manager
 }
 
 func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +77,23 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(chatReq.NormalizedMessages()) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either 'prompt' or 'messages' is required")
 		return
+	}
+
+	var sid string
+	if h.Demo != nil {
+		if h.Demo.IsDemoSessionRequest(r) {
+			if ok, msg, retrySec := h.Demo.CheckDemoRateLimit(r); !ok {
+				writeDemoRateLimitError(w, msg, retrySec)
+				return
+			}
+			if utf8.RuneCountInString(chatReq.LastUserPrompt()) > demo.MaxPromptRunes {
+				writeJSONError(w, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("Prompt exceeds the %d-character public demo limit.", demo.MaxPromptRunes))
+				return
+			}
+			sid = h.Demo.EnsureSession(w, r)
+		} else {
+			sid = h.Demo.SessionIDFromRequest(r)
+		}
 	}
 
 	selected := h.Providers
@@ -176,9 +197,23 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	wg.Wait()
 
+	wallMs := time.Since(wallStart).Milliseconds()
+	if h.Demo != nil {
+		recs := make([]demo.CompareProviderRecord, 0, len(results))
+		for _, res := range results {
+			recs = append(recs, demo.CompareProviderRecord{
+				Provider:  res.Provider,
+				Model:     res.Model,
+				LatencyMs: res.LatencyMs,
+				Error:     res.Error,
+			})
+		}
+		h.Demo.RecordCompare(sid, float64(wallMs), chatReq.LastUserPrompt(), recs)
+	}
+
 	outPayload := CompareResponse{
 		Prompt:      chatReq.LastUserPrompt(),
-		TotalWallMs: time.Since(wallStart).Milliseconds(),
+		TotalWallMs: wallMs,
 		Results:     results,
 	}
 	jsonResponse, _ := json.Marshal(outPayload)

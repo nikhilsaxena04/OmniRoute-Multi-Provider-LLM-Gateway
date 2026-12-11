@@ -8,6 +8,10 @@ build:
 run: build
 	cd gateway && ./omni-router
 
+# Build and run locally in public DEMO_MODE
+demo: build
+	cd gateway && DEMO_MODE=true ./omni-router
+
 # Validate config, active providers, and cache readiness
 doctor: build
 	cd gateway && ./omni-router --doctor

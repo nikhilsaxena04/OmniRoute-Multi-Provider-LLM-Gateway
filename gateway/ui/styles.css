@@ -3984,3 +3984,65 @@ kbd {
     font-size: 12px;
   }
 }
+
+/* Phase 1: Cold-start banner, public proof strip, and 429 card */
+.cold-start-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cold-start-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cold-start-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--amber);
+}
+.cold-start-bar {
+  margin-left: auto;
+  width: 120px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.cold-start-bar i {
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: var(--vermilion);
+}
+.public-proof-strip {
+  margin-top: 10px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.rate-limit-card {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--amber);
+  background: var(--amber-soft);
+  color: var(--ink);
+}
+.rate-limit-card p {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}

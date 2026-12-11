@@ -110,7 +110,7 @@ func RequestContext(allowedOrigins string, next http.Handler) http.Handler {
 		w.Header().Set("X-Request-Id", reqID)
 		w.Header().Set("Access-Control-Allow-Origin", allowedOrigins)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key, X-Request-Id, X-OmniRoute-Cache, X-OmniRoute-Strategy, X-OmniRoute-Tenant, X-OmniRoute-Format")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key, X-Request-Id, X-OmniRoute-Cache, X-OmniRoute-Cache-Threshold, X-OmniRoute-Strategy, X-OmniRoute-Tenant, X-OmniRoute-Format, X-OmniRoute-Session")
 		w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id, X-OmniRoute-Provider, X-OmniRoute-Model, X-OmniRoute-Cache, X-OmniRoute-Cache-Similarity, X-OmniRoute-Cost-USD, X-OmniRoute-Cost-Saved-USD, X-OmniRoute-Failover-Count, X-OmniRoute-Latency-Ms, X-RateLimit-Limit, X-RateLimit-Remaining")
 
 		if r.Method == http.MethodOptions {

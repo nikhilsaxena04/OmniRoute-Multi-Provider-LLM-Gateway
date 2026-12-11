@@ -294,6 +294,16 @@ func (e *Engine) Clear(ctx context.Context, partition string) (int, error) {
 	return n, err
 }
 
+func (e *Engine) CountPartitions(partitions []string) int {
+	if e == nil || e.store == nil {
+		return 0
+	}
+	if pc, ok := e.store.(interface{ CountPartitions([]string) int }); ok {
+		return pc.CountPartitions(partitions)
+	}
+	return 0
+}
+
 func (e *Engine) Stats() Stats {
 	if e == nil {
 		return Stats{}

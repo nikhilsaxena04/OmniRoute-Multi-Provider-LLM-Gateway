@@ -142,6 +142,7 @@ type Config struct {
 	Port             string                     `yaml:"-"`
 	GatewayAPIKey    string                     `yaml:"-"`
 	UIEnabled        bool                       `yaml:"-"`
+	DemoMode         bool                       `yaml:"-"`
 }
 
 // IsPlaceholderSecret detects template values copied verbatim from .env.example.
@@ -259,6 +260,8 @@ func Load(providersPath, routingPath, pricingPath string) (*Config, error) {
 	}
 	cfg.GatewayAPIKey = CleanEnv("GATEWAY_API_KEY")
 	cfg.UIEnabled = strings.ToLower(strings.TrimSpace(os.Getenv("UI_ENABLED"))) != "false"
+	demoRaw := strings.TrimSpace(os.Getenv("DEMO_MODE"))
+	cfg.DemoMode = strings.EqualFold(demoRaw, "true") || demoRaw == "1"
 
 	// Gracefully activate providers that either require no key or have a valid key configured.
 	active := make(map[string]*ProviderConfig)

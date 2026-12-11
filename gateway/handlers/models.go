@@ -7,6 +7,7 @@ import (
 
 	"github.com/nikhilsaxena04/omni-router/cache"
 	"github.com/nikhilsaxena04/omni-router/config"
+	"github.com/nikhilsaxena04/omni-router/demo"
 	"github.com/nikhilsaxena04/omni-router/router"
 )
 
@@ -137,6 +138,7 @@ type StatusHandler struct {
 	Config           *config.Config
 	StartedAt        time.Time
 	SkippedProviders map[string]string
+	Demo             *demo.Manager
 }
 
 func (h *StatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -150,16 +152,26 @@ func (h *StatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cacheStats = h.Cache.Stats()
 	}
 
+	skipped := h.SkippedProviders
+	if h.Demo != nil && h.Demo.DemoMode {
+		sanitized := make(map[string]string, len(h.SkippedProviders))
+		for k := range h.SkippedProviders {
+			sanitized[k] = "BYOK"
+		}
+		skipped = sanitized
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"status":            "online",
 		"uptime_seconds":    int64(time.Since(h.StartedAt).Seconds()),
 		"auth_enabled":      h.Config.GatewayAPIKey != "",
+		"demo_mode":         h.Demo != nil && h.Demo.DemoMode,
 		"strategy":          h.Config.Routing.Strategy,
 		"cost_threshold":    h.Config.Routing.CostThreshold,
 		"healthy_providers": h.Router.HealthyCount(),
 		"providers":         h.Router.Snapshots(),
-		"skipped_providers": h.SkippedProviders,
+		"skipped_providers": skipped,
 		"cache":             cacheStats,
 	})
 }
@@ -167,6 +179,7 @@ func (h *StatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // CacheAdminHandler serves GET /v1/cache/stats and DELETE /v1/cache.
 type CacheAdminHandler struct {
 	Cache *cache.Engine
+	Demo  *demo.Manager
 }
 
 func (h *CacheAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -174,11 +187,37 @@ func (h *CacheAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusServiceUnavailable, "server_error", "Cache engine not initialized")
 		return
 	}
+	isDemo := h.Demo != nil && h.Demo.IsDemoSessionRequest(r)
 	switch r.Method {
 	case http.MethodGet:
+		stats := h.Cache.Stats()
+		if isDemo {
+			sid := h.Demo.EnsureSession(w, r)
+			stats.Entries = h.Cache.CountPartitions(h.Demo.Partitions(sid))
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(h.Cache.Stats())
+		_ = json.NewEncoder(w).Encode(stats)
 	case http.MethodDelete:
+		if isDemo {
+			sid := h.Demo.EnsureSession(w, r)
+			removed := 0
+			for _, part := range h.Demo.Partitions(sid) {
+				n, err := h.Cache.Clear(r.Context(), part)
+				if err != nil {
+					writeJSONError(w, http.StatusInternalServerError, "cache_error", err.Error())
+					return
+				}
+				removed += n
+			}
+			h.Demo.RecordCacheClear(sid, removed)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"cleared":        true,
+				"entries_purged": removed,
+				"session_scoped": true,
+			})
+			return
+		}
 		partition := r.URL.Query().Get("partition")
 		removed, err := h.Cache.Clear(r.Context(), partition)
 		if err != nil {
@@ -198,6 +237,7 @@ func (h *CacheAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // CircuitAdminHandler serves POST /v1/admin/circuit to trip or reset provider circuits live (Chaos testing & ops).
 type CircuitAdminHandler struct {
 	Router *router.Router
+	Demo   *demo.Manager
 }
 
 func (h *CircuitAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -207,12 +247,47 @@ func (h *CircuitAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 	var body struct {
 		Provider string `json:"provider"`
-		Action   string `json:"action"` // "trip" | "reset"
+		Action   string `json:"action"` // "trip" | "reset" | "reset_all"
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Invalid JSON payload")
 		return
 	}
+
+	if h.Demo != nil && h.Demo.IsDemoSessionRequest(r) {
+		sid := h.Demo.EnsureSession(w, r)
+		if body.Action != "reset_all" {
+			found := false
+			for _, s := range h.Router.Snapshots() {
+				if s.Name == body.Provider {
+					found = true
+					break
+				}
+			}
+			if !found {
+				writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "unknown provider "+body.Provider)
+				return
+			}
+		}
+		h.Demo.SetSessionCircuit(sid, body.Provider, body.Action)
+		tripped := h.Demo.TrippedMap(sid)
+		snaps := h.Router.Snapshots()
+		for i := range snaps {
+			if tripped[snaps[i].Name] {
+				snaps[i].CircuitState = "OPEN"
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":             true,
+			"provider":       body.Provider,
+			"action":         body.Action,
+			"session_scoped": true,
+			"providers":      snaps,
+		})
+		return
+	}
+
 	if err := h.Router.SetCircuitState(body.Provider, body.Action); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return

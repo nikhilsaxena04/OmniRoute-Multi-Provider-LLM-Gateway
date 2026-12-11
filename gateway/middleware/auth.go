@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/nikhilsaxena04/omni-router/demo"
 )
 
 func writeAuthError(w http.ResponseWriter, msg string) {
@@ -19,7 +21,7 @@ func writeAuthError(w http.ResponseWriter, msg string) {
 	})
 }
 
-func Auth(expectedKey string, next http.Handler) http.Handler {
+func Auth(expectedKey string, demoMgr *demo.Manager, next http.Handler) http.Handler {
 	expectedBytes := []byte(expectedKey)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(expectedBytes) == 0 {
@@ -41,6 +43,10 @@ func Auth(expectedKey string, next http.Handler) http.Handler {
 		}
 
 		if token == "" {
+			if demoMgr != nil && demoMgr.DemoMode && demoMgr.HasValidSessionCookie(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			writeAuthError(w, "Missing Authorization header")
 			return
 		}

@@ -22,9 +22,10 @@
   let knownProviders = [];
   let lastRoutedProvider = "";
   const sessionTraceLog = [];
-  const latencySamples = [92, 88, 44, 1.4, 96, 1.2, 41, 1.5]; // Seeded curve replaced as live requests run
-  const cacheHitSamples = [0, 0, 20, 45, 40, 62, 58, 74];
+  const latencySamples = [];
+  const cacheHitSamples = [];
   let liveSamplesStarted = false;
+  let serverHealthy = false;
 
   const els = {
     navHealthyBadge: document.getElementById("navHealthyBadge"),
@@ -286,57 +287,74 @@
     els.termCollapseBtn.textContent = collapsed ? "+" : "_";
   });
 
-  // Live status polling
+  // Live status polling via /api/stats (session-aware, truthful)
   async function refreshStatus() {
     try {
-      const res = await fetch("/v1/status", { headers: authHeaders() });
+      const res = await fetch("/api/stats", { headers: authHeaders() });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const providers = data.providers || [];
-      knownProviders = providers;
+      knownProviders = providers.map((p) => ({
+        ...p,
+        circuit_state: p.state,
+        model: p.model_id,
+        ewma_latency_ms: p.p50_ms,
+        total_calls: p.calls,
+      }));
 
-      const ratio = `${data.healthy_providers}/${providers.length}`;
+      const healthyCount = knownProviders.filter((p) => p.state !== "OPEN").length;
+      const ratio = `${healthyCount}/${knownProviders.length}`;
       if (els.navHealthyBadge) els.navHealthyBadge.textContent = ratio;
       els.appHealthy.textContent = ratio;
       els.sidebarCircuitCount.textContent = ratio;
-      els.arenaCountPill.textContent = `${providers.length} Active`;
+      els.arenaCountPill.textContent = `${knownProviders.length} Active`;
 
-      const c = data.cache || {};
-      const hitPct = `${(c.hit_rate_pct || 0).toFixed(1)}%`;
-      const savedStr = `$${(c.cost_saved_usd || 0).toFixed(6)}`;
+      const hasReqs = (data.requests || 0) > 0;
+      const hitPct = data.hit_rate !== null && data.hit_rate !== undefined ? `${Number(data.hit_rate).toFixed(1)}%` : "—";
+      const savedStr = hasReqs ? `$${Number(data.usd_saved || 0).toFixed(2)}` : "—";
+      const avgCachedStr = data.avg_cached_ms !== null && data.avg_cached_ms !== undefined
+        ? (data.avg_cached_ms < 10 ? `${Number(data.avg_cached_ms).toFixed(1)} ms` : `${Math.round(data.avg_cached_ms)} ms`)
+        : "—";
+
       els.appHitRate.textContent = hitPct;
       els.appSaved.textContent = savedStr;
       els.sbHitRate.textContent = hitPct;
-      els.sbHitSplit.textContent = `${c.exact_hits || 0} / ${c.semantic_hits || 0}`;
+      els.sbHitSplit.textContent = hasReqs ? `${data.l1_hits || 0} / ${data.l2_hits || 0}` : "—";
       els.sbSaved.textContent = savedStr;
-      els.graphCacheMeta.textContent = `embedder: ${c.embedder || "local-384"} · tau=${els.tauSlider.value} · entries=${c.entries || 0}`;
+      els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${data.cache_entries ?? 0}`;
 
       // Cache Lab Tab metrics
+      els.cacheAvgMs.textContent = avgCachedStr;
       els.cacheHitPct.textContent = hitPct;
-      els.cacheEntriesCount.textContent = c.entries ?? 0;
+      els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? String(data.cache_entries ?? 0) : "—";
       els.cacheSavedTotal.textContent = savedStr;
-      const ex = c.exact_hits || 0;
-      const sm = c.semantic_hits || 0;
-      const ms = c.misses || 0;
-      const tot = Math.max(1, ex + sm + ms);
-      els.segL1.style.width = `${(ex / tot) * 100}%`;
-      els.segL2.style.width = `${(sm / tot) * 100}%`;
-      els.segUp.style.width = `${(ms / tot) * 100}%`;
+      const ex = data.l1_hits || 0;
+      const sm = data.l2_hits || 0;
+      const ms = data.misses || 0;
+      const tot = ex + sm + ms;
+      if (tot > 0) {
+        els.segL1.style.width = `${(ex / tot) * 100}%`;
+        els.segL2.style.width = `${(sm / tot) * 100}%`;
+        els.segUp.style.width = `${(ms / tot) * 100}%`;
+      } else {
+        els.segL1.style.width = "0%";
+        els.segL2.style.width = "0%";
+        els.segUp.style.width = "0%";
+      }
       els.legL1.textContent = ex;
       els.legL2.textContent = sm;
       els.legMiss.textContent = ms;
 
-      // Update terminal doctor line once cleanly
       if (els.termDoctorLine) {
-        const names = providers.map((p) => p.name).join(" · ");
-        els.termDoctorLine.innerHTML = `<span class="t-ok">[ACTIVE]</span> ${escapeHTML(names)} <span class="t-dim">| cache=${escapeHTML(c.backend || "memory")} (${escapeHTML(c.embedder || "local-384")})</span>`;
+        const names = knownProviders.map((p) => p.display_name || p.name).join(" · ");
+        els.termDoctorLine.innerHTML = `<span class="t-ok">[ACTIVE]</span> ${escapeHTML(names)} <span class="t-dim">| cache=${escapeHTML(data.cache_backend || "memory")} (${escapeHTML(data.embedder || "local-semantic-384")})</span>`;
       }
 
-      renderLiveProviderGraph(providers);
-      renderCircuitsTable(providers, data.skipped_providers || {});
-      syncModelDropdown(providers);
+      renderLiveProviderGraph(knownProviders);
+      renderCircuitsTable(knownProviders, data.skipped_providers || []);
+      syncModelDropdown(knownProviders);
     } catch (err) {
-      els.liveProviderGraph.innerHTML = `<div class="loading-row">Cannot reach /v1/status (${escapeHTML(err.message)}). Set API Key in SDK &amp; CLI if auth is enabled.</div>`;
+      els.liveProviderGraph.innerHTML = `<div class="loading-row">Cannot reach /api/stats (${escapeHTML(err.message)}).</div>`;
     }
   }
 
@@ -349,7 +367,7 @@
       .map((p) => {
         const isOpen = p.circuit_state === "OPEN";
         const isActive = lastRoutedProvider === p.name && !isOpen;
-        const lat = p.ewma_latency_ms ? `${Math.round(p.ewma_latency_ms)}ms` : "--";
+        const lat = p.calls > 0 && p.ewma_latency_ms !== null && p.ewma_latency_ms !== undefined ? `${Math.round(p.ewma_latency_ms)}ms` : "—";
         const pillCls = isOpen ? "pill-open" : "pill-closed";
         const action = isOpen ? "reset" : "trip";
         const label = isOpen ? "Reset" : "Trip";
@@ -357,7 +375,7 @@
         <div class="prov-branch-row ${isOpen ? "is-open" : ""} ${isActive ? "is-active-route" : ""}">
           <div class="prov-branch-left">
             <span class="${isOpen ? "err-dot" : "ok-dot"}"></span>
-            <span class="prov-slug" title="${escapeHTML(p.model)}">${escapeHTML(p.name)}</span>
+            <span class="prov-slug" title="${escapeHTML(p.model)}">${escapeHTML(p.display_name || p.name)}</span>
             <span class="${pillCls}">${escapeHTML(p.circuit_state)}</span>
           </div>
           <div class="prov-branch-right">
@@ -380,15 +398,16 @@
       .map((p) => {
         const isOpen = p.circuit_state === "OPEN";
         const action = isOpen ? "reset" : "trip";
-        const price = p.input_per_1m === 0 ? "FREE" : `$${p.input_per_1m.toFixed(3)}/1M`;
+        const price = p.input_per_1m === 0 ? "Free" : `$${p.input_per_1m.toFixed(3)}/1M`;
+        const latStr = p.calls > 0 && p.ewma_latency_ms !== null && p.ewma_latency_ms !== undefined ? `${Math.round(p.ewma_latency_ms)} ms` : "—";
         return `
         <div class="circuit-op-row">
           <div>
-            <strong>${escapeHTML(p.name)}</strong>
+            <strong>${escapeHTML(p.display_name || p.name)}</strong>
             <div style="font-size:10.5px;color:var(--ink-3)">${escapeHTML(p.model)} &middot; ${escapeHTML(p.tier || p.type)}</div>
           </div>
           <div><span class="${isOpen ? "pill-open" : "pill-closed"}">${escapeHTML(p.circuit_state)}</span></div>
-          <div>${p.ewma_latency_ms ? Math.round(p.ewma_latency_ms) + "ms" : "--"}</div>
+          <div>${latStr}</div>
           <div>${price} &middot; ${p.total_calls} calls</div>
           <button type="button" class="trip-btn" data-op-prov="${escapeHTML(p.name)}" data-op-act="${action}">${isOpen ? "Reset Relay" : "Trip Circuit"}</button>
         </div>`;
@@ -401,11 +420,11 @@
       });
     });
 
-    const skipEntries = Object.entries(skipped);
-    els.skippedSummary.textContent = `${skipEntries.length} ready for .env keys`;
-    els.skippedGrid.innerHTML = skipEntries.length
-      ? skipEntries.map(([k, v]) => `<span class="skip-tag">${escapeHTML(k)} (${escapeHTML(v)})</span>`).join("")
-      : `<span class="skip-tag">All provider slots active!</span>`;
+    const skipList = Array.isArray(skipped) ? skipped : Object.keys(skipped || {});
+    els.skippedSummary.textContent = skipList.length ? `Bring your own key · ${skipList.length} providers` : "All providers active";
+    els.skippedGrid.innerHTML = skipList.length
+      ? skipList.map((name) => `<span class="skip-tag">${escapeHTML(name)}</span>`).join("")
+      : `<span class="skip-tag">All provider slots active</span>`;
   }
 
   function syncModelDropdown(providers) {
@@ -513,6 +532,15 @@
       });
 
       if (!res.ok) {
+        if (res.status === 429) {
+          let errJson = {};
+          try { errJson = await res.json(); } catch {}
+          const msg = errJson?.error?.message || "Demo rate limit reached. Please wait a moment before retrying.";
+          els.chatOutput.innerHTML = `<div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>${escapeHTML(msg)}</p></div>`;
+          els.respCacheBadge.className = "resp-badge warn";
+          els.respCacheBadge.textContent = "429 LIMITED";
+          return;
+        }
         throw new Error(`HTTP ${res.status}: ${await res.text()}`);
       }
 
@@ -733,10 +761,14 @@
     runArena();
   });
 
-  // Dual-line SVG sparkline
+  // Dual-line SVG sparkline (empty until real samples arrive)
   function renderSparkline() {
     const svg = els.telemetrySparkline;
     if (!svg) return;
+    if (!latencySamples.length) {
+      svg.innerHTML = `<text x="210" y="40" text-anchor="middle" fill="currentColor" fill-opacity="0.45" font-size="11">No samples yet — run a request to record telemetry</text>`;
+      return;
+    }
     const w = 420;
     const h = 74;
     const pad = 6;
@@ -1198,10 +1230,59 @@ GET ${v1Base}/models`,
     document.addEventListener("mouseleave", () => ptr.classList.remove("is-visible"));
   }
 
+  // Cold-start health check + public proof strip
+  async function checkHealthAndColdStart() {
+    const banner = document.getElementById("coldStartBanner");
+    const demoButtons = [document.getElementById("sendChatBtn"), document.getElementById("runArenaBtn")].filter(Boolean);
+    let settled = false;
+    const slowTimer = setTimeout(() => {
+      if (!settled && banner) {
+        banner.classList.remove("hidden");
+        demoButtons.forEach((b) => { b.disabled = true; });
+      }
+    }, 1500);
+
+    try {
+      const res = await fetch("/healthz", { cache: "no-store" });
+      settled = true;
+      clearTimeout(slowTimer);
+      serverHealthy = res.ok;
+      if (banner) banner.classList.add("hidden");
+      demoButtons.forEach((b) => { b.disabled = false; });
+    } catch {
+      settled = true;
+      clearTimeout(slowTimer);
+      setTimeout(checkHealthAndColdStart, 3000);
+    }
+  }
+
+  async function refreshPublicStats() {
+    const strip = document.getElementById("publicProofStrip");
+    if (!strip) return;
+    try {
+      const res = await fetch("/api/stats/public", { cache: "no-store" });
+      if (!res.ok) { strip.classList.add("hidden"); return; }
+      const d = await res.json();
+      if (!d || !d.requests_served) {
+        strip.classList.add("hidden");
+        return;
+      }
+      document.getElementById("pubReqCount").textContent = String(d.requests_served);
+      document.getElementById("pubCachedMs").textContent = d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? `${d.avg_cached_ms} ms` : "—";
+      document.getElementById("pubFailovers").textContent = String(d.failovers_handled || 0);
+      strip.classList.remove("hidden");
+    } catch {
+      strip.classList.add("hidden");
+    }
+  }
+
   // Boot
   renderSnippet("python");
   renderSparkline();
   initCachePipelineViz();
   initCustomCursor();
+  checkHealthAndColdStart();
+  refreshPublicStats();
   refreshStatus();
+  setInterval(refreshStatus, 2000);
 })();

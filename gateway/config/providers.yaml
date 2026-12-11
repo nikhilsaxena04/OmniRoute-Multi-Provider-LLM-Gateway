@@ -14,31 +14,31 @@ providers:
     auth_required: false
     tier: "zero-login"
     timeout_seconds: 15
-    description: "Live keyless cloud LLM via Pollinations OpenAI gateway (anonymous IP tier)"
+    description: "Live keyless cloud model via Pollinations OpenAI-compatible gateway"
 
   velocity_wafer_8b:
-    model: "wafer-llama-3.3-8b"
+    model: "omni-demo-fast"
     type: "demo"
     auth_required: false
     tier: "zero-login"
     simulated_latency_ms: 42
-    description: "Ultra-low-latency wafer-scale benchmark twin (~42ms, primary failover target)"
+    description: "Built-in fast demo simulator (~42 ms latency profile)"
 
   flash_lite_v2:
-    model: "flash-2.5-lite"
+    model: "omni-demo-balanced"
     type: "demo"
     auth_required: false
     tier: "zero-login"
     simulated_latency_ms: 96
-    description: "Balanced speed/cost general-purpose benchmark twin (~96ms)"
+    description: "Built-in balanced demo simulator (~96 ms latency profile)"
 
   frontier_reasoner:
-    model: "sonnet-reasoner-pro"
+    model: "omni-demo-reasoner"
     type: "demo"
     auth_required: false
     tier: "zero-login"
     simulated_latency_ms: 185
-    description: "Structured systems & architecture reasoning benchmark twin (~185ms)"
+    description: "Built-in structured reasoning demo simulator (~185 ms latency profile)"
 
   # 2. Free-tier cloud APIs (activate when API key env var is set)
 
