@@ -22,7 +22,7 @@ eval:
 
 # Spin up minimal single-container gateway
 docker-up:
-	docker compose up -d --build
+	docker compose up -d --builds
 
 # Spin up Gateway + Prometheus + Grafana
 docker-obs:
