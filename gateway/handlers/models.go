@@ -288,7 +288,11 @@ func (h *CircuitAdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if err := h.Router.SetCircuitState(body.Provider, body.Action); err != nil {
+	if body.Action == "reset_all" {
+		for _, s := range h.Router.Snapshots() {
+			_ = h.Router.SetCircuitState(s.Name, "reset")
+		}
+	} else if err := h.Router.SetCircuitState(body.Provider, body.Action); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
