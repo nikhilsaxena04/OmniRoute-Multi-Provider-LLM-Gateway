@@ -1,4 +1,4 @@
-.PHONY: build run demo doctor test eval shots docker-up docker-obs docker-full docker-down clean
+.PHONY: build run demo doctor test eval shots deck docker-up docker-obs docker-full docker-down clean
 
 # Build the single-binary Go gateway (includes embedded Web UI + Semantic Cache)
 build:
@@ -28,6 +28,12 @@ eval:
 shots: build
 	@if [ ! -d scripts/shots/node_modules ]; then cd scripts/shots && npm install && npx playwright install chromium; fi
 	node scripts/shots/capture.mjs
+
+# Build 1920x1080 case-study PDF, slide PNGs, and og.png from scripts/deck/config.json
+deck:
+	@if [ ! -f scripts/deck/assets/hero_fullbleed_3x.png ]; then $(MAKE) build && node scripts/deck/capture_assets.mjs; fi
+	@if [ ! -f scripts/deck/assets/png/bg_01.png ]; then python3 scripts/deck/prep_assets.py; fi
+	node scripts/deck/build_deck.mjs
 
 # Spin up minimal single-container gateway
 docker-up:

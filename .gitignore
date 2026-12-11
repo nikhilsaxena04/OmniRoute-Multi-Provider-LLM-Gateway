@@ -71,3 +71,7 @@ build/
 # Personal Docs
 learning_log.md
 interview*.md
+
+# Generated deck intermediate artifacts (rebuilt via make deck)
+scripts/deck/assets/
+scripts/deck/deck.html
