@@ -52,13 +52,22 @@ async function main() {
     const desktopOverflow = await pageA.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert(!desktopOverflow, "Desktop 1440px has horizontal overflow");
 
-    // 2. Nav does not overlap hero or console
+    // 2. Nav does not overlap hero title or scrolled app titlebar
     const navOverlap = await pageA.evaluate(() => {
-      const nav = document.querySelector(".site-nav")?.getBoundingClientRect();
-      const hero = document.querySelector(".landing-hero")?.getBoundingClientRect();
-      return nav && hero ? nav.bottom > hero.top + 2 : false;
+      const nav = document.querySelector(".top-nav-capsule")?.getBoundingClientRect();
+      const title = document.querySelector(".hero-title")?.getBoundingClientRect();
+      return nav && title ? nav.bottom > title.top + 2 : false;
     });
-    assert(!navOverlap, "Sticky nav overlaps hero section");
+    assert(!navOverlap, "Floating nav overlaps hero headline");
+
+    await pageA.locator("#console").scrollIntoViewIfNeeded();
+    await pageA.waitForTimeout(250);
+    const consoleNavOverlap = await pageA.evaluate(() => {
+      const nav = document.querySelector(".top-nav-capsule")?.getBoundingClientRect();
+      const appBar = document.querySelector(".app-titlebar")?.getBoundingClientRect();
+      return nav && appBar ? nav.bottom > appBar.top + 2 : false;
+    });
+    assert(!consoleNavOverlap, "Floating nav overlaps desktop app titlebar when jumped to #console");
 
     // 3. Initial truth state ("—" before any requests)
     const initHit = await pageA.textContent("#appHitRate");
@@ -96,7 +105,7 @@ async function main() {
     // 6. Test Connect tab "Test connection"
     await pageA.click('.snav-item[data-tab="connect"]');
     await pageA.click("#testConnectionBtn");
-    await pageA.waitForSelector("#connectTestResult:not(.hidden)", { timeout: 5000 });
+    await pageA.waitForFunction(() => document.querySelector("#connectTestResult")?.textContent?.includes("Connected"), { timeout: 5000 });
     const connText = await pageA.textContent("#connectTestResult");
     assert(connText.includes("Connected"), `Expected Connected in test result, got ${connText}`);
 
@@ -116,7 +125,7 @@ async function main() {
     assert(bAct === "trip", `Expected session B velocity_wafer_8b to remain Closed (action=trip), got ${bAct}`);
     await ctxB.close();
 
-    // 8. Check theme switching (Light <-> Dark) & WCAG AA contrast
+    // 8. Check theme switching (Obsidian <-> Daylight) & WCAG AA contrast
     const beforeTheme = await pageA.getAttribute("html", "data-theme");
     await pageA.click("#topThemeBtn");
     const toggledTheme = await pageA.getAttribute("html", "data-theme");
@@ -125,9 +134,10 @@ async function main() {
     const restoredTheme = await pageA.getAttribute("html", "data-theme");
     assert(restoredTheme === beforeTheme, `Expected theme to toggle back to ${beforeTheme}, got ${restoredTheme}`);
 
-    // Programmatic contrast & accessibility check in both dark and light
-    for (const t of ["dark", "light"]) {
+    // Programmatic contrast & accessibility check in both obsidian and daylight
+    for (const t of ["obsidian", "daylight"]) {
       await pageA.evaluate((theme) => window.OmniUI.applyTheme(theme, true), t);
+      await pageA.waitForTimeout(380);
       const contrastReport = await pageA.evaluate(() => {
         function parseRgb(str) {
           const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
@@ -147,7 +157,7 @@ async function main() {
         }
         const bodyBg = parseRgb(getComputedStyle(document.body).backgroundColor);
         const bodyFg = parseRgb(getComputedStyle(document.body).color);
-        const mutedEl = document.querySelector(".hero-subhead");
+        const mutedEl = document.querySelector(".hero-sub");
         const mutedFg = parseRgb(getComputedStyle(mutedEl).color);
         const primaryBtn = document.querySelector("#heroRunDemoBtn");
         const btnBg = parseRgb(getComputedStyle(primaryBtn).backgroundColor);
@@ -176,8 +186,10 @@ async function main() {
     const mobileOverflow = await pageM.evaluate(() => document.documentElement.scrollWidth > 390);
     assert(!mobileOverflow, "Mobile 390px has horizontal page overflow");
 
+    await pageM.locator("#console").scrollIntoViewIfNeeded();
+    await pageM.waitForTimeout(250);
     const bottomBarVisible = await pageM.locator(".mobile-bottom-bar").isVisible();
-    assert(bottomBarVisible, "Mobile bottom tab bar must be visible at 390px");
+    assert(bottomBarVisible, "Mobile bottom tab bar must be visible at 390px inside console");
 
     await pageM.click('.mnav-btn[data-tab="cache"]');
     const cacheVisible = await pageM.locator("#view-cache").evaluate((el) => el.classList.contains("active"));

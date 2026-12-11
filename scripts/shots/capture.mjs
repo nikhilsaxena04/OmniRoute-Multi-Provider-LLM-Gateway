@@ -17,7 +17,7 @@ async function waitForHealth(url, timeoutMs = 12000) {
     try {
       const res = await fetch(`${url}/healthz`);
       if (res.ok) return;
-    } catch {}
+    } catch { }
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error("Server did not become healthy in time");
@@ -52,17 +52,18 @@ async function frameShot(framerPage, rawBuffer, outPath, theme) {
   await framerPage.locator("body").screenshot({ path: outPath });
 }
 
-async function captureTheme(browser, framerPage, theme) {
+async function captureTheme(browser, framerPage, label) {
+  const theme = label === "light" ? "daylight" : "obsidian";
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 2,
-    colorScheme: theme,
+    colorScheme: label,
   });
   const page = await ctx.newPage();
 
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.evaluate((t) => window.OmniUI.applyTheme(t, true), theme);
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(250);
 
   // Run the 4-step demo on a fresh session so every dashboard panel has real live data
   await page.click("#startGuidedDemoBtn");
@@ -75,53 +76,58 @@ async function captureTheme(browser, framerPage, theme) {
     const badge = document.querySelector("#respCacheBadge")?.textContent || "";
     return badge.includes("L2 hit") || badge.includes("L1 exact") || badge.includes("Upstream");
   }, { timeout: 20000 });
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(250);
 
   // 1. Hero (top of page, 1440x900)
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(150);
-  const heroRaw = await page.screenshot({ clip: { x: 0, y: 0, width: 1440, height: 780 } });
-  await frameShot(framerPage, heroRaw, path.join(outDir, `hero-${theme}.png`), theme);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(350);
+  const heroRaw = await page.screenshot({ clip: { x: 0, y: 0, width: 1440, height: 780 }, animations: "disabled" });
+  await frameShot(framerPage, heroRaw, path.join(outDir, `hero-${label}.png`), label);
 
-  // 2. Failover feature block
-  const failoverLoc = page.locator("#features .feature-card").nth(0);
-  await failoverLoc.scrollIntoViewIfNeeded();
-  const failoverRaw = await failoverLoc.screenshot();
-  await frameShot(framerPage, failoverRaw, path.join(outDir, `failover-${theme}.png`), theme);
+  // 2. Failover bento chamber
+  await page.evaluate(() => document.querySelector(".arch-chamber-primary")?.scrollIntoView({ behavior: "instant", block: "center" }));
+  await page.waitForTimeout(200);
+  const failoverRaw = await page.locator(".arch-chamber-primary").screenshot({ animations: "disabled" });
+  await frameShot(framerPage, failoverRaw, path.join(outDir, `failover-${label}.png`), label);
 
-  // 3. Semantic cache angular-wedge feature block
-  const cacheFeatureLoc = page.locator("#features .feature-card").nth(1);
-  await cacheFeatureLoc.scrollIntoViewIfNeeded();
-  const cacheRaw = await cacheFeatureLoc.screenshot();
-  await frameShot(framerPage, cacheRaw, path.join(outDir, `cache-${theme}.png`), theme);
+  // 3. Semantic cache angular-wedge bento chamber
+  await page.click('button[data-cache-view="vector"]');
+  await page.evaluate(() => document.querySelector(".arch-chamber-secondary")?.scrollIntoView({ behavior: "instant", block: "center" }));
+  await page.waitForTimeout(250);
+  const cacheRaw = await page.locator(".arch-chamber-secondary").screenshot({ animations: "disabled" });
+  await frameShot(framerPage, cacheRaw, path.join(outDir, `cache-${label}.png`), label);
 
   // 4. Playground after demo
   await page.click('.snav-item[data-tab="playground"]');
-  const appLoc = page.locator("#desktopApp");
-  await appLoc.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(350);
+  await page.evaluate(() => {
+    const el = document.getElementById("desktopApp");
+    if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 96), behavior: "instant" });
+  });
   await page.waitForTimeout(150);
-  const playgroundRaw = await appLoc.screenshot();
-  await frameShot(framerPage, playgroundRaw, path.join(outDir, `playground-${theme}.png`), theme);
+  const appLoc = page.locator("#desktopApp");
+  const playgroundRaw = await appLoc.screenshot({ animations: "disabled" });
+  await frameShot(framerPage, playgroundRaw, path.join(outDir, `playground-${label}.png`), label);
 
   // 5. Compare results
   await page.click('.snav-item[data-tab="compare"]');
-  await page.waitForTimeout(150);
-  const compareRaw = await appLoc.screenshot();
-  await frameShot(framerPage, compareRaw, path.join(outDir, `compare-${theme}.png`), theme);
+  await page.waitForTimeout(200);
+  const compareRaw = await appLoc.screenshot({ animations: "disabled" });
+  await frameShot(framerPage, compareRaw, path.join(outDir, `compare-${label}.png`), label);
 
   // 6. Providers
   await page.click('.snav-item[data-tab="providers"]');
-  await page.waitForTimeout(150);
-  const providersRaw = await appLoc.screenshot();
-  await frameShot(framerPage, providersRaw, path.join(outDir, `providers-${theme}.png`), theme);
+  await page.waitForTimeout(200);
+  const providersRaw = await appLoc.screenshot({ animations: "disabled" });
+  await frameShot(framerPage, providersRaw, path.join(outDir, `providers-${label}.png`), label);
 
   // 7. Connect (with live Test connection result)
   await page.click('.snav-item[data-tab="connect"]');
   await page.click("#testConnectionBtn");
-  await page.waitForSelector("#connectTestResult:not(.hidden)", { timeout: 5000 });
-  await page.waitForTimeout(150);
-  const connectRaw = await appLoc.screenshot();
-  await frameShot(framerPage, connectRaw, path.join(outDir, `connect-${theme}.png`), theme);
+  await page.waitForFunction(() => document.querySelector("#connectTestResult")?.textContent?.includes("Connected"), { timeout: 5000 });
+  await page.waitForTimeout(200);
+  const connectRaw = await appLoc.screenshot({ animations: "disabled" });
+  await frameShot(framerPage, connectRaw, path.join(outDir, `connect-${label}.png`), label);
 
   await ctx.close();
 
@@ -129,14 +135,14 @@ async function captureTheme(browser, framerPage, theme) {
   const mCtx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
-    colorScheme: theme,
+    colorScheme: label,
   });
   const mPage = await mCtx.newPage();
   await mPage.goto(baseUrl, { waitUntil: "networkidle" });
   await mPage.evaluate((t) => window.OmniUI.applyTheme(t, true), theme);
-  await mPage.waitForTimeout(150);
-  const mobileHeroRaw = await mPage.screenshot({ clip: { x: 0, y: 0, width: 390, height: 844 } });
-  await frameShot(framerPage, mobileHeroRaw, path.join(outDir, `hero-mobile-${theme}.png`), theme);
+  await mPage.waitForTimeout(250);
+  const mobileHeroRaw = await mPage.screenshot({ clip: { x: 0, y: 0, width: 390, height: 844 }, animations: "disabled" });
+  await frameShot(framerPage, mobileHeroRaw, path.join(outDir, `hero-mobile-${label}.png`), label);
   await mCtx.close();
 }
 
@@ -170,3 +176,4 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
