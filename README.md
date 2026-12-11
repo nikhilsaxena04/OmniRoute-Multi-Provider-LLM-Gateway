@@ -11,7 +11,7 @@ Point any OpenAI SDK at OmniRoute and it routes to any provider, reroutes around
 ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-optional-DC382D?style=flat-square&logo=redis&logoColor=white)
 
-[Quick Start](#quick-start) · [Live Demo](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md)
+[Quick Start](#quick-start) · [Live Demo](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md) · [Case Study (PDF)](docs/omniroute-case-study.pdf)
 
 </div>
 
