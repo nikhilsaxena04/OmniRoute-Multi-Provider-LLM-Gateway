@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/nikhilsaxena04/omni-router/cache"
@@ -146,6 +148,54 @@ func (h *StatsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // PublicStatsHandler serves GET /api/stats/public (all-time real aggregates for landing page).
 type PublicStatsHandler struct {
 	Demo *demo.Manager
+
+	ghMu       sync.Mutex
+	ghStars    int
+	ghChecked  time.Time
+	ghFetching bool
+}
+
+func (h *PublicStatsHandler) cachedGitHubStars() int {
+	h.ghMu.Lock()
+	stars := h.ghStars
+	stale := h.ghChecked.IsZero() || time.Since(h.ghChecked) > 30*time.Minute
+	fetching := h.ghFetching
+	if stale && !fetching {
+		h.ghFetching = true
+		go func() {
+			defer func() {
+				h.ghMu.Lock()
+				h.ghChecked = time.Now()
+				h.ghFetching = false
+				h.ghMu.Unlock()
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway", nil)
+			if err != nil {
+				return
+			}
+			req.Header.Set("Accept", "application/vnd.github+json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				return
+			}
+			var payload struct {
+				Stars int `json:"stargazers_count"`
+			}
+			if json.NewDecoder(resp.Body).Decode(&payload) == nil && payload.Stars > 0 {
+				h.ghMu.Lock()
+				h.ghStars = payload.Stars
+				h.ghMu.Unlock()
+			}
+		}()
+	}
+	h.ghMu.Unlock()
+	return stars
 }
 
 func (h *PublicStatsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -153,13 +203,21 @@ func (h *PublicStatsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "invalid_request_error", "Method not allowed (use GET)")
 		return
 	}
-	var out demo.PublicStats
+	var pub demo.PublicStats
 	if h.Demo != nil {
-		out = h.Demo.PublicStats()
+		pub = h.Demo.PublicStats()
+	}
+	resp := map[string]any{
+		"requests_served":   pub.RequestsServed,
+		"avg_cached_ms":     pub.AvgCachedMs,
+		"failovers_handled": pub.FailoversHandled,
+	}
+	if stars := h.cachedGitHubStars(); stars > 0 {
+		resp["github_stars"] = stars
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // EventsHandler serves GET /api/events as a session-scoped SSE stream for the Logs drawer.
@@ -217,3 +275,4 @@ func (h *EventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
