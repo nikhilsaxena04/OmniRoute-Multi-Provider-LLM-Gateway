@@ -1,839 +1,967 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="obsidian">
 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#090a0d" id="metaThemeColor" />
-  <title>OmniRoute — Multi-provider LLM gateway</title>
+  <meta name="theme-color" content="#07080a" id="metaThemeColor" />
+  <title>OmniRoute</title>
   <link rel="icon" type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230B0D12'/%3E%3Cpath d='M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14' fill='none' stroke='%23F4F5F7' stroke-width='9.5'/%3E%3Cpath d='M5 64h19c16 0 24-26 44-26h27' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3Cpath d='M53 56c7 7 13 11 23 11h19' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/tokens.css?v=50" />
-  <link rel="stylesheet" href="/ui/landing.css?v=50" />
-  <link rel="stylesheet" href="/ui/dashboard.css?v=50" />
+  <link rel="stylesheet" href="/ui/styles.css?v=60" />
 </head>
 
 <body>
+  <!-- Full-site live night highway cinema backdrop (fades calm when workspace enters) -->
+  <canvas id="heroCinemaCanvas" class="site-cinema-canvas" aria-hidden="true"></canvas>
+  <div class="site-cinema-veil" aria-hidden="true"></div>
+  <div class="site-scroll-scrim" id="siteScrollScrim" aria-hidden="true"></div>
+
   <!-- Cold Start Banner (shown only if /healthz takes >1.5s) -->
   <div id="coldStartBanner" class="cold-start-banner hidden" role="status" aria-live="polite">
     <div class="cold-start-inner">
       <span class="cold-start-dot" aria-hidden="true"></span>
-      <span>Waking the demo server (free tier) — about 30s</span>
+      <span>Waking the demo server (free tier) &mdash; about 30s</span>
       <span class="cold-start-bar" aria-hidden="true"><i></i></span>
     </div>
   </div>
 
-  <!-- 1. Sticky Non-Overlapping Nav -->
-  <header class="site-nav">
-    <div class="container site-nav-inner">
-      <a href="#hero" class="brand-link">
-        <svg width="22" height="22" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-          <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-          <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-          <path d="M82 48v10" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-          <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-          <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-          <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
-          <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
-        </svg>
-        <span>OmniRoute</span>
+  <!-- Floating Morphing Capsule Navigation -->
+  <header class="top-nav-wrap">
+    <div class="top-nav-capsule">
+      <a href="#hero" class="brand">
+        <span class="brand-glyph" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
+            <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M82 48v10" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
+            <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
+            <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
+          </svg>
+        </span>
+        <span class="brand-name">OmniRoute</span>
       </a>
 
-      <div class="nav-right">
-        <a href="#console" data-jump-tab="connect" class="nav-link nav-link-connect">Connect</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#console" data-jump-tab="playground">Playground</a>
+        <a href="#console" data-jump-tab="compare">Compare</a>
+        <a href="#landing-code">Connect</a>
+      </nav>
+
+      <div class="nav-actions">
         <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank"
-          rel="noopener noreferrer" class="nav-link" aria-label="GitHub repository">
+          rel="noopener noreferrer" class="nav-icon-btn" style="width:auto;padding:0 4px;" title="View on GitHub"
+          aria-label="View on GitHub">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path
               d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.13-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
           </svg>
-          <span class="nav-gh-label">GitHub</span>
           <span class="nav-stars hidden" id="githubStarBadge"></span>
         </a>
-        <button type="button" class="theme-toggle-btn" id="topThemeBtn" data-theme-toggle title="Toggle theme"
-          aria-label="Toggle theme">
-          <svg class="ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" class="nav-icon-btn nav-theme-toggle" id="topThemeBtn" data-theme-toggle
+          title="Switch to Archival Daylight" aria-label="Toggle color theme">
+          <svg class="theme-ico theme-ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            <path
+              d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" />
           </svg>
-          <svg class="ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="theme-ico theme-ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         </button>
-        <a href="#console" class="btn btn-primary btn-sm" id="navOpenDemoBtn">Open live demo</a>
+        <a href="#console" class="btn-capsule-cta" id="navOpenDemoBtn">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 4.5L7 8L3 11.5M8.5 11.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+          <span class="cta-desktop-lbl">Open live demo</span>
+          <span class="cta-mobile-lbl">Demo</span>
+        </a>
       </div>
     </div>
   </header>
 
-  <main>
-    <!-- 2. Hero -->
-    <section class="landing-hero" id="hero">
-      <div class="container hero-grid">
-        <div>
-          <h1 class="hero-headline">Built to route past outages.</h1>
-          <p class="hero-subhead">
-            One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison &mdash; change one line.
-          </p>
-          <div class="hero-actions">
-            <a href="#console" class="btn btn-primary btn-lg" id="heroRunDemoBtn">Run live demo</a>
-            <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank"
-              rel="noopener noreferrer" class="btn btn-secondary btn-lg">View on GitHub</a>
-          </div>
+  <!-- Hero & 3D Perspective Routing Topology -->
+  <section class="hero-stage" id="hero">
+    <div class="oled-backlight" aria-hidden="true"></div>
 
-          <div class="url-diff-card">
-            <div class="url-diff-head">
-              <span>Drop-in OpenAI SDK swap</span>
-              <button type="button" class="btn btn-ghost btn-sm" id="heroCopyDiffBtn">Copy URL</button>
-            </div>
-            <div class="url-diff-body">
-              <div class="diff-line diff-del"><span>- base_url=&quot;https://api.openai.com/v1&quot;</span></div>
-              <div class="diff-line diff-add"><span>+ base_url=&quot;<span class="dynamic-base-url">http://localhost:8787/v1</span>&quot;</span></div>
-            </div>
-          </div>
+    <div class="hero-container">
+      <!-- Left Editorial Pitch -->
+      <div class="hero-left reveal is-visible">
+        <h1 class="hero-title">
+          Built to route<br />
+          <span class="title-dim">past outages.</span>
+        </h1>
+
+        <p class="hero-sub">
+          One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison &mdash; change one line.
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="#console" class="btn-solid-white btn-lg" id="heroRunDemoBtn">Run live demo</a>
+          <button type="button" class="cli-copy-pill" id="heroCliCopy"
+            data-copy="http://localhost:8787/v1">
+            <span class="cli-prompt">+</span>
+            <span class="cli-cmd">base_url=&quot;<span class="cli-cmd-dim dynamic-base-url">http://localhost:8787/v1</span>&quot;</span>
+            <span class="cli-copy-icon" id="heroCliStatus">Copy</span>
+          </button>
         </div>
 
-        <div class="example-trace-card">
-          <div class="trace-card-head">
-            <span class="trace-card-title">Request routing trace</span>
-            <span class="example-pill">Example trace</span>
-          </div>
-          <div class="trace-card-body">
-            <div class="trace-hop">
-              <div>
-                <div class="trace-hop-title">Incoming OpenAI request</div>
-                <div class="trace-hop-sub mono">POST /v1/chat/completions &middot; model=&quot;auto&quot;</div>
-              </div>
-              <span class="status-badge">JSON / SSE</span>
-            </div>
+        <div class="proto-strip">
+          <span class="proto-label">OpenAI-compatible API</span>
+          <span class="sep">&middot;</span>
+          <span>Routes to any provider</span>
+        </div>
 
-            <div class="trace-hop is-highlight">
-              <div>
-                <div class="trace-hop-title">L1 exact + L2 semantic cache</div>
-                <div class="trace-hop-sub mono">cos(u, v) = 0.94 &ge; 0.78 &middot; 1.4 ms</div>
-              </div>
-              <span class="status-badge status-success">
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9 1.5L3.5 9H8L7 14.5L12.5 7H8L9 1.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                <span>Cache hit</span>
-              </span>
-            </div>
-
-            <div class="trace-providers-mini">
-              <div class="mini-prov-card">
-                <div class="mini-prov-top">
-                  <span>Pollinations Live</span>
-                  <span class="text-success mono">Closed</span>
-                </div>
-                <span class="mini-prov-id">openai-fast</span>
-              </div>
-              <div class="mini-prov-card">
-                <div class="mini-prov-top">
-                  <span>Demo Fast</span>
-                  <span class="text-success mono">Closed</span>
-                </div>
-                <span class="mini-prov-id">omni-demo-fast</span>
-              </div>
-              <div class="mini-prov-card">
-                <div class="mini-prov-top">
-                  <span>Demo Balanced</span>
-                  <span class="text-success mono">Closed</span>
-                </div>
-                <span class="mini-prov-id">omni-demo-balanced</span>
-              </div>
-              <div class="mini-prov-card">
-                <div class="mini-prov-top">
-                  <span>Demo Reasoner</span>
-                  <span class="text-success mono">Closed</span>
-                </div>
-                <span class="mini-prov-id">omni-demo-reasoner</span>
-              </div>
-            </div>
-          </div>
+        <div class="public-proof-strip hidden" id="publicProofStrip">
+          <span><strong id="pubReqCount">&mdash;</strong> requests served</span>
+          <span class="sep">&middot;</span>
+          <span><strong id="pubCachedMs">&mdash;</strong> avg cached</span>
+          <span class="sep">&middot;</span>
+          <span><strong id="pubFailovers">&mdash;</strong> failovers handled</span>
         </div>
       </div>
-    </section>
 
-    <!-- 3. Proof Strip (live from /api/stats/public; hidden when unavailable or 0) -->
-    <section class="proof-strip-section hidden" id="publicProofStrip" aria-label="Live gateway totals">
-      <div class="container">
-        <div class="proof-strip">
-          <div class="proof-item">
-            <span class="proof-num" id="pubReqCount">&mdash;</span>
-            <span class="proof-label">Requests served since boot</span>
-          </div>
-          <div class="proof-item">
-            <span class="proof-num" id="pubCachedMs">&mdash;</span>
-            <span class="proof-label">Average cached response time</span>
-          </div>
-          <div class="proof-item">
-            <span class="proof-num" id="pubFailovers">&mdash;</span>
-            <span class="proof-label">Failovers handled cleanly</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. How It Works -->
-    <section class="landing-section" id="how-it-works">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">How it works</h2>
-            <p class="section-sub">Drop-in OpenAI wire compatibility with zero client rewrites.</p>
-          </div>
-        </div>
-
-        <div class="flow-diagram-bar" aria-label="Request flow diagram">
-          <div class="flow-node">1. Your app <span class="text-muted mono">(OpenAI SDK)</span></div>
-          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-          <div class="flow-node">2. OmniRoute <span class="text-muted mono">(Cache + Circuits)</span></div>
-          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-          <div class="flow-node">3. Providers <span class="text-muted mono">(Keyless / Free / Paid)</span></div>
-        </div>
-
-        <div class="steps-3col">
-          <div class="how-card">
-            <div class="how-step-num">01</div>
-            <h3>Point your SDK</h3>
-            <p>Swap <code class="mono">base_url</code> to OmniRoute. Works with Python, TypeScript, cURL, Cursor, and LangChain.</p>
-          </div>
-          <div class="how-card">
-            <div class="how-step-num">02</div>
-            <h3>Intercept or guard</h3>
-            <p>L1 exact and L2 cosine lookups serve repeats at $0; sliding-window circuits skip failing upstreams.</p>
-          </div>
-          <div class="how-card">
-            <div class="how-step-num">03</div>
-            <h3>Stream or compare</h3>
-            <p>Reroute mid-request on 429/5xx errors or race every active provider side by side via <code class="mono">/v1/compare</code>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Feature Blocks -->
-    <section class="landing-section" id="features">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">Built for production failure modes</h2>
-            <p class="section-sub">Each mechanism runs inside the single Go binary with zero external runtime dependencies.</p>
-          </div>
-        </div>
-
-        <div class="features-grid">
-          <article class="feature-card">
-            <div class="feature-card-head">
-              <h3>Automatic failover</h3>
-              <span class="status-badge status-success">
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.2 8.2L7.1 10.1L10.9 6.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>Instant failover</span>
-              </span>
-            </div>
-            <p class="feature-desc">
-              Sliding-window circuit breakers trip on 429 or 5xx bursts and reroute pre-first-chunk before callers see an error.
-            </p>
-            <div class="feature-visual">
-              <div class="wf-trace-row">
-                <span class="mono">Pollinations Live</span>
-                <span class="status-badge status-danger">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.8 5.8L10.2 10.2M10.2 5.8L5.8 10.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                  <span>429 Open</span>
-                </span>
+      <!-- Right 3D Perspective Showcase (Example Trace Topology + Frosted Cmd+K Keycaps) -->
+      <div class="hero-right reveal is-visible">
+        <div class="tilt-scene" id="tiltScene">
+          <div class="tilted-glass-window">
+            <div class="win-chrome">
+              <div class="mac-dots">
+                <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
               </div>
-              <div class="wf-relay-note">Circuit tripped &rarr; instant relay to next healthy candidate</div>
-              <div class="wf-trace-row">
-                <span class="mono">Demo Fast</span>
-                <span class="status-badge status-success">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.2 8.2L7.1 10.1L10.9 6.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  <span class="mono">200 &middot; 42 ms</span>
-                </span>
-              </div>
-              <div class="cosine-caption">
-                <span>60s window &middot; 3 failures &rarr; Open</span>
-                <span>Example trace</span>
-              </div>
+              <span class="win-title">OmniRoute / routing-trace</span>
+              <span class="win-badge-live">Example trace</span>
             </div>
-          </article>
 
-          <article class="feature-card">
-            <div class="feature-card-head">
-              <h3>Semantic cache</h3>
-              <span class="example-pill">2D projection (illustrative)</span>
-            </div>
-            <p class="feature-desc">
-              L2 cosine similarity matches paraphrased prompts inside an angular cone from the origin without paying upstream twice.
-            </p>
-            <div class="feature-visual">
-              <svg class="cosine-svg" viewBox="0 0 320 210" fill="none" xmlns="http://www.w3.org/2000/svg"
-                role="img" aria-label="2D cosine similarity angular wedge from origin">
-                <line x1="20" y1="146" x2="296" y2="146" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />
-                <line x1="44" y1="12" x2="44" y2="198" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />
-                <text x="274" y="139" fill="currentColor" fill-opacity="0.5" font-family="JetBrains Mono, monospace" font-size="9">dim₁</text>
-                <text x="14" y="22" fill="currentColor" fill-opacity="0.5" font-family="JetBrains Mono, monospace" font-size="9">dim₂</text>
-                <path d="M 44 146 L 72.0 17.0 A 132 132 0 0 1 176.0 145.4 Z"
-                  fill="rgba(34, 197, 94, 0.14)" stroke="#22C55E" stroke-width="1.2" stroke-dasharray="4 3" />
-                <line x1="44" y1="146" x2="132.6" y2="74.3" stroke="#22C55E" stroke-width="2" />
-                <circle cx="132.6" cy="74.3" r="4" fill="#22C55E" />
-                <text x="138" y="69" fill="currentColor" font-family="JetBrains Mono, monospace" font-size="9">u: &ldquo;HTTP 429&rdquo;</text>
-                <line x1="44" y1="146" x2="155.6" y2="107.6" stroke="#E85325" stroke-width="2" />
-                <circle cx="155.6" cy="107.6" r="4" fill="#E85325" />
-                <text x="162" y="106" fill="currentColor" font-family="JetBrains Mono, monospace" font-size="9">v: &ldquo;Rate limit?&rdquo;</text>
-                <line x1="44" y1="146" x2="151.8" y2="194.0" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3" />
-                <circle cx="151.8" cy="194.0" r="3.5" fill="currentColor" fill-opacity="0.5" />
-                <text x="160" y="196" fill="currentColor" fill-opacity="0.65" font-family="JetBrains Mono, monospace" font-size="8.5">w: &ldquo;Binary search&rdquo; (0.45)</text>
-                <text x="48" y="160" fill="currentColor" fill-opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5">(0,0)</text>
+            <div class="hero-graph-stage">
+              <div class="graph-heading">Example routing trace</div>
+              <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg"
+                role="img"
+                aria-label="Example OmniRoute routing topology from OpenAI request through L2 semantic cache to active providers">
+                <path d="M 148 130 L 204 130" stroke="#22C55E" stroke-width="1.6" stroke-opacity="0.85" />
+                <circle r="3" fill="#4ADE80">
+                  <animateMotion dur="1.8s" repeatCount="indefinite" path="M 148 130 L 204 130" />
+                </circle>
+
+                <path d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.4" stroke-opacity="0.8" />
+                <path d="M 358 130 C 392 130, 392 100, 424 100" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.5" />
+                <path d="M 358 130 C 392 130, 392 158, 424 158" stroke="#E85325" stroke-width="1.2" stroke-opacity="0.55" />
+                <path d="M 358 130 C 392 130, 392 216, 424 216" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.45" />
+
+                <circle r="2.6" fill="#4ADE80">
+                  <animateMotion dur="2.1s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 42, 424 42" />
+                </circle>
+                <circle r="2.2" fill="#E85325">
+                  <animateMotion dur="2.8s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 158, 424 158" />
+                </circle>
+
+                <g transform="translate(10, 106)">
+                  <rect width="138" height="48" rx="7" fill="#11141B" stroke="#2B313F" />
+                  <text x="12" y="21" fill="#F2F4F8" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">POST /v1/chat</text>
+                  <text x="12" y="36" fill="#7D8596" font-family="JetBrains Mono, monospace" font-size="8.5">OpenAI wire</text>
+                </g>
+
+                <g transform="translate(204, 98)">
+                  <rect width="154" height="64" rx="8" fill="#0F1B15" stroke="#22C55E" stroke-width="1.3" />
+                  <circle cx="14" cy="21" r="3.5" fill="#22C55E" />
+                  <text x="24" y="24" fill="#ECFDF5" font-family="Space Grotesk, sans-serif" font-size="10.5" font-weight="600">Semantic Cache</text>
+                  <text x="14" y="42" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">cos=0.94 HIT · 1.4ms</text>
+                  <text x="14" y="54" fill="#86EFAC" font-family="JetBrains Mono, monospace" font-size="8" opacity="0.75">saved $0.00018/req</text>
+                </g>
+
+                <g transform="translate(424, 20)">
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">openai-fast</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Pollinations · Closed</text>
+                </g>
+
+                <g transform="translate(424, 78)">
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-fast</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Closed · 42 ms</text>
+                </g>
+
+                <g transform="translate(424, 136)">
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-balanced</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Closed · 96 ms</text>
+                </g>
+
+                <g transform="translate(424, 194)">
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
+                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-reasoner</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Closed · 185 ms</text>
+                </g>
               </svg>
-              <div class="cosine-caption">
-                <span class="mono">cos(u, v) = 0.94 &ge; &tau; (0.78)</span>
-                <span class="text-success mono">L2 hit</span>
-              </div>
-            </div>
-          </article>
 
-          <article class="feature-card">
-            <div class="feature-card-head">
-              <h3>Concurrent compare</h3>
-              <span class="example-pill">Example</span>
-            </div>
-            <p class="feature-desc">
-              Fan out one prompt across every active provider in parallel and rank results by latency, tokens/sec, and cost.
-            </p>
-            <div class="feature-visual">
-              <div class="compare-mini-row">
-                <div class="compare-mini-top">
-                  <span>Demo Fast <span class="text-muted mono">omni-demo-fast</span></span>
-                  <span class="text-success mono">42 ms</span>
+              <!-- Native Mobile Vertical Topology -->
+              <div class="hero-mobile-topology" aria-hidden="true">
+                <div class="hm-step">
+                  <span class="hm-step-title">POST /v1/chat</span>
+                  <span class="hm-step-sub">OpenAI wire</span>
                 </div>
-                <div class="compare-mini-track"><div class="compare-mini-fill is-fast" style="width: 23%"></div></div>
-              </div>
-              <div class="compare-mini-row">
-                <div class="compare-mini-top">
-                  <span>Demo Balanced <span class="text-muted mono">omni-demo-balanced</span></span>
-                  <span class="mono">96 ms</span>
+                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot"></span></div>
+                <div class="hm-step hm-step-cache">
+                  <div class="hm-cache-top">
+                    <span class="hm-step-title"><span class="ok-dot"></span> Semantic Cache</span>
+                    <span class="hm-badge-hit">HIT &middot; 1.4 ms</span>
+                  </div>
+                  <span class="hm-step-sub">cos 0.94 &middot; saved $0.00018/req</span>
                 </div>
-                <div class="compare-mini-track"><div class="compare-mini-fill" style="width: 52%"></div></div>
-              </div>
-              <div class="compare-mini-row">
-                <div class="compare-mini-top">
-                  <span>Demo Reasoner <span class="text-muted mono">omni-demo-reasoner</span></span>
-                  <span class="mono">185 ms</span>
+                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot hm-dot-orange"></span></div>
+                <div class="hm-prov-grid">
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>openai-fast</span><em>Live</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-fast</span><em>42 ms</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-balanced</span><em>96 ms</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-reasoner</span><em>185 ms</em></div>
                 </div>
-                <div class="compare-mini-track"><div class="compare-mini-fill" style="width: 100%"></div></div>
-              </div>
-              <div class="cosine-caption">
-                <span class="mono">POST /v1/compare</span>
-                <span>Sorted fastest first</span>
               </div>
             </div>
-          </article>
+          </div>
+
+          <!-- Command Palette Shortcut Card -->
+          <button type="button" class="hero-cmd-float" id="heroCmdTrigger" title="Click to open Command Palette">
+            <div class="cmd-float-input">
+              <span class="vermilion-caret">&gt;</span>
+              <span>Route or simulate outage...</span>
+            </div>
+            <div class="cmd-float-rows">
+              <div class="cmd-float-row is-focus">
+                <span><strong>Run 30s demo</strong> &middot; 4 live requests</span>
+              </div>
+              <div class="cmd-float-row">
+                <span><strong>Demo Fast</strong> &middot; Simulate outage</span>
+              </div>
+            </div>
+            <div class="keycap-cluster" aria-hidden="true">
+              <span class="keycap-3d keycap-mod"><span class="mod-key">Ctrl</span></span>
+              <span class="keycap-3d">K</span>
+              <span class="keycap-3d">&crarr;</span>
+            </div>
+          </button>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- 6. Code Integration -->
-    <section class="landing-section" id="landing-code">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">Connect in one line</h2>
-            <p class="section-sub">Use your existing OpenAI client or point Cursor directly at the gateway.</p>
-          </div>
+  <!-- How It Works (3-Step Overview) -->
+  <section class="how-section" id="how-it-works">
+    <div class="arch-chassis how-chassis">
+      <div class="arch-top-sheen" aria-hidden="true"></div>
+
+      <div class="how-header">
+        <div>
+          <span class="arch-index">00 / Request lifecycle</span>
+          <h2 class="how-title">How it works</h2>
+          <p class="how-sub">Drop-in OpenAI wire compatibility running inside a single Go binary.</p>
         </div>
-
-        <div class="code-block">
-          <div class="code-block-head">
-            <div class="tabs" id="landingCodeTabs" role="tablist" aria-label="SDK language tabs">
-              <button type="button" class="tab-btn active" data-landing-lang="python" role="tab" aria-selected="true">Python</button>
-              <button type="button" class="tab-btn" data-landing-lang="node" role="tab" aria-selected="false">TypeScript</button>
-              <button type="button" class="tab-btn" data-landing-lang="curl" role="tab" aria-selected="false">cURL</button>
-              <button type="button" class="tab-btn" data-landing-lang="cursor" role="tab" aria-selected="false">Cursor</button>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="landingCopyCodeBtn">Copy</button>
-          </div>
-          <div class="code-scroll-wrap">
-            <pre class="code-pre"><code id="landingCodeBlock"></code></pre>
-          </div>
+        <div class="flow-diagram-bar" aria-label="Request flow diagram">
+          <span class="flow-pill">1. Your app <span class="mono-dim">OpenAI SDK</span></span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="flow-pill flow-pill-accent">2. OmniRoute <span class="mono-dim">Cache + Circuits</span></span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="flow-pill">3. Providers <span class="mono-dim">Keyless / BYOK</span></span>
         </div>
       </div>
-    </section>
 
-    <!-- 7. Architecture + Honest Notes -->
-    <section class="landing-section" id="architecture">
-      <div class="container">
-        <div class="arch-card">
-          <div class="section-head" style="margin-bottom:0">
-            <div>
-              <h2 class="section-title" style="font-size:20px">Architecture &amp; embedder notes</h2>
-            </div>
-          </div>
-          <div class="arch-pipeline">
-            <span class="arch-box">OpenAI SDK / Web UI</span>
-            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-            <span class="arch-box">Auth &amp; IP token bucket</span>
-            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-            <span class="arch-box">L1 exact + L2 semantic cache</span>
-            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-            <span class="arch-box">Router &amp; circuit breakers</span>
-            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
-            <span class="arch-box">Active providers</span>
-          </div>
-          <p class="arch-note">
-            <strong>How the local 384-dim embedder works:</strong> When no external embedding key is set, OmniRoute runs a pure-Go 384-dimensional feature-hashing vectorizer (stopword filtering, suffix stemming, domain synonym concepts, word bigrams, and character 4-grams projected onto an L2-normalized vector) in under 0.3 ms. When <code class="mono">OPENAI_API_KEY</code> or <code class="mono">GEMINI_API_KEY</code> is configured with <code class="mono">embedding.provider: auto</code>, it automatically upgrades to dense neural embeddings.
-          </p>
-        </div>
+      <div class="steps-3col">
+        <article class="how-card">
+          <div class="how-step-num">01</div>
+          <h3>Point your SDK</h3>
+          <p>Change <code class="mono-inline">base_url</code> once. Python, TypeScript, cURL, and Cursor work immediately with zero client rewrites.</p>
+        </article>
+        <article class="how-card">
+          <div class="how-step-num">02</div>
+          <h3>Intercept or guard</h3>
+          <p>L1 exact SHA-256 and L2 cosine lookups serve repeats locally; sliding-window breakers isolate unhealthy routes.</p>
+        </article>
+        <article class="how-card">
+          <div class="how-step-num">03</div>
+          <h3>Failover or compare</h3>
+          <p>Reroute mid-flight on 429 or 5xx responses, or race every active provider side by side via <code class="mono-inline">/v1/compare</code>.</p>
+        </article>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- Phase 4: Live Interactive Dashboard -->
-    <section class="console-section" id="console">
-      <div class="container">
-        <div class="console-header-row">
-          <div>
-            <h2 class="section-title">Live gateway console</h2>
-            <p class="section-sub">Every button fires real HTTP &amp; SSE requests isolated to your browser session.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="replayDemoBtn">Replay 30s demo</button>
-        </div>
+  <!-- Bento Architecture Overview -->
+  <section class="bento-section" id="bento">
+    <div class="arch-chassis reveal">
+      <div class="arch-top-sheen" aria-hidden="true"></div>
 
-        <div class="console-shell" id="desktopApp">
-          <!-- Top Bar -->
-          <div class="dash-topbar">
-            <div class="dash-topbar-left">
-              <span class="session-pill" id="sessionModePill">
-                <span class="session-dot" aria-hidden="true"></span>
-                <span id="sessionModeLabel">Demo &middot; your session</span>
-              </span>
-              <span class="dash-breadcrumb">Workspace / <strong id="activeBreadcrumb">Playground</strong></span>
-            </div>
-            <div class="dash-topbar-right">
-              <span class="topbar-kpi">Healthy <strong id="appHealthy">&mdash;</strong></span>
-              <span class="topbar-kpi">Hit rate <strong id="appHitRate">&mdash;</strong></span>
-              <span class="topbar-kpi">Saved <strong class="text-success" id="appSaved">&mdash;</strong></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="appCmdKBtn" aria-label="Open command palette">
-                <span>Actions</span>
-                <kbd class="kbd"><span class="mod-key">Ctrl</span> K</kbd>
-              </button>
-            </div>
+      <div class="arch-grid">
+        <!-- Chamber 01: Automatic In-Request Failover Waterfall -->
+        <article class="arch-chamber arch-chamber-primary">
+          <div class="arch-meta-row">
+            <span class="arch-index">01 / Failover engine</span>
+            <span class="arch-live-tag"><span class="ok-dot"></span>Instant failover</span>
           </div>
 
-          <div class="dash-body">
-            <!-- Left Sidebar -->
-            <aside class="dash-sidebar" aria-label="Dashboard navigation">
-              <nav class="dash-nav" id="sidebarNav">
-                <button type="button" class="snav-item active" data-tab="playground">
-                  <span class="snav-left"><span>Playground</span></span>
-                  <kbd class="kbd snav-hover-kbd">1</kbd>
-                </button>
-                <button type="button" class="snav-item" data-tab="compare">
-                  <span class="snav-left"><span>Compare</span></span>
-                  <kbd class="kbd snav-hover-kbd">2</kbd>
-                </button>
-                <button type="button" class="snav-item" data-tab="cache">
-                  <span class="snav-left"><span>Cache</span></span>
-                  <kbd class="kbd snav-hover-kbd">3</kbd>
-                </button>
-                <button type="button" class="snav-item" data-tab="providers">
-                  <span class="snav-left"><span>Providers</span></span>
-                  <span class="health-pill" id="sidebarHealthPill">&mdash;</span>
-                </button>
-                <button type="button" class="snav-item" data-tab="connect">
-                  <span class="snav-left"><span>Connect</span></span>
-                  <kbd class="kbd snav-hover-kbd">5</kbd>
-                </button>
-              </nav>
+          <div class="arch-title-block">
+            <h3>Automatic in-request failover</h3>
+            <p>Zero retry storms. Failing providers trip and reroute mid-request before your caller ever sees an error.</p>
+          </div>
 
-              <div class="sidebar-foot">
-                <button type="button" class="btn btn-secondary btn-sm" id="sidebarCmdK">
-                  <span>Command palette</span>
-                  <kbd class="kbd"><span class="mod-key">Ctrl</span> K</kbd>
-                </button>
+          <!-- Request Trace Waterfall -->
+          <div class="waterfall-panel">
+            <div class="wf-ruler">
+              <span>Example trace</span>
+              <div class="wf-ticks">
+                <span>0ms</span><span>20ms</span><span>40ms</span><span>60ms</span>
               </div>
-            </aside>
+              <span class="wf-total">56 ms</span>
+            </div>
 
-            <!-- Main Column -->
-            <div class="dash-main-col">
-              <div class="dash-views">
-                <!-- First-Run Guided Demo Card -->
-                <div class="first-run-overlay hidden" id="firstRunCard">
-                  <div class="first-run-head">
-                    <div>
-                      <h3>See OmniRoute work in 30 seconds</h3>
-                      <p id="firstRunSub">Run four real requests to watch caching, circuit failover, and concurrent comparison live.</p>
-                    </div>
-                    <div class="first-run-actions">
-                      <button type="button" class="btn btn-primary" id="startGuidedDemoBtn">Run demo</button>
-                      <button type="button" class="btn btn-ghost" id="skipGuidedDemoBtn">Skip</button>
-                    </div>
+            <div class="wf-row is-err">
+              <div class="wf-name">
+                <span class="wf-dot-err"></span>
+                <span>Pollinations Live</span>
+              </div>
+              <div class="wf-track">
+                <div class="wf-bar wf-bar-err" style="left: 0%; width: 25%;"></div>
+              </div>
+              <span class="wf-status-err">429 Open</span>
+            </div>
+
+            <div class="wf-hop-line" aria-hidden="true">
+              <span class="wf-hop-tag">&#8627; circuit tripped &middot; instant relay</span>
+            </div>
+
+            <div class="wf-row is-ok">
+              <div class="wf-name">
+                <span class="wf-dot-ok"></span>
+                <span>Demo Fast</span>
+              </div>
+              <div class="wf-track">
+                <div class="wf-bar wf-bar-ok" style="left: 25%; width: 71%;">
+                  <span class="wf-pulse"></span>
+                </div>
+              </div>
+              <span class="wf-status-ok">200 &middot; 42 ms</span>
+            </div>
+          </div>
+
+          <div class="arch-circuit-strip">
+            <div class="window-ticks">
+              <span class="tick"></span><span class="tick"></span><span class="tick"></span>
+              <span class="tick active-err"></span><span class="tick active-err"></span><span class="tick active-err"></span>
+              <span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span>
+            </div>
+            <div class="window-caption">
+              <span>60s sliding window</span>
+              <span>3 failures &rarr; Open (30s) &rarr; 1 Half-open probe</span>
+            </div>
+          </div>
+
+          <!-- Drop-In SDK Base URL Swap -->
+          <div class="sdk-swap-strip">
+            <div class="swap-line swap-del"><span class="swap-sign">-</span><code>base_url="https://api.openai.com/v1"</code></div>
+            <div class="swap-line swap-add"><span class="swap-sign">+</span><code>base_url="<span class="dynamic-base-url">http://localhost:8787/v1</span>"</code></div>
+          </div>
+        </article>
+
+        <!-- Chamber 02: Dual-View L1 Exact + L2 Semantic Cache (Angular Wedge!) -->
+        <article class="arch-chamber arch-chamber-secondary" id="bentoCacheCard">
+          <div class="arch-meta-row">
+            <span class="arch-index">02 / Semantic cache</span>
+            <div class="tile-mode-switch" role="tablist" aria-label="Cache visualization mode">
+              <button type="button" class="tile-tab active" data-cache-view="pipeline" role="tab" aria-selected="true">Pipeline</button>
+              <button type="button" class="tile-tab" data-cache-view="vector" role="tab" aria-selected="false">Vector</button>
+            </div>
+          </div>
+
+          <div class="arch-title-block">
+            <h3>L1 exact + L2 semantic cache</h3>
+            <p>Cosine similarity recall partitioned by tenant &amp; system prompt so repeated or paraphrased queries never pay upstream twice.</p>
+          </div>
+
+          <div class="cache-tile-stage">
+            <!-- View A: 3-Stage Cache Pipeline -->
+            <div class="cache-slide active" id="cacheSlidePipeline">
+              <div class="cache-viz">
+                <div class="cache-stages" id="bentoCacheStages">
+                  <div class="c-stage" data-stage="l1">
+                    <span class="c-stage-name">L1 exact</span>
+                    <span class="c-stage-meta">SHA-256 &middot; 0.4 ms</span>
                   </div>
-
-                  <div class="stepper" id="demoStepper">
-                    <div class="step-item" data-demo-step="1">
-                      <span class="step-num">1</span>
-                      <div class="step-body">
-                        <div class="step-title">Upstream miss</div>
-                        <div class="step-desc" id="stepDesc1">Send initial question</div>
-                      </div>
-                    </div>
-                    <div class="step-item" data-demo-step="2">
-                      <span class="step-num">2</span>
-                      <div class="step-body">
-                        <div class="step-title">Semantic cache hit</div>
-                        <div class="step-desc" id="stepDesc2">Send paraphrase</div>
-                      </div>
-                    </div>
-                    <div class="step-item" data-demo-step="3">
-                      <span class="step-num">3</span>
-                      <div class="step-body">
-                        <div class="step-title">Failover relay</div>
-                        <div class="step-desc" id="stepDesc3">Simulate outage &amp; reroute</div>
-                      </div>
-                    </div>
-                    <div class="step-item" data-demo-step="4">
-                      <span class="step-num">4</span>
-                      <div class="step-body">
-                        <div class="step-title">Concurrent compare</div>
-                        <div class="step-desc" id="stepDesc4">Race all active providers</div>
-                      </div>
-                    </div>
+                  <span class="c-arrow" aria-hidden="true">&rarr;</span>
+                  <div class="c-stage is-hit" data-stage="l2">
+                    <span class="c-stage-name"><span class="ok-dot"></span> L2 semantic</span>
+                    <span class="c-stage-meta">cos 0.94 &middot; 1.4 ms</span>
                   </div>
-
-                  <div class="hidden" id="demoSummaryWrap">
-                    <div class="demo-summary-grid" id="demoSummaryGrid"></div>
-                    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
-                      <button type="button" class="btn btn-primary" id="tryOwnPromptBtn">Try your own prompt</button>
-                    </div>
+                  <span class="c-arrow" aria-hidden="true">&rarr;</span>
+                  <div class="c-stage is-skipped" data-stage="miss">
+                    <span class="c-stage-name">Upstream LLM</span>
+                    <span class="c-stage-meta">bypassed &middot; $0</span>
                   </div>
                 </div>
 
-                <!-- Tab 1: Playground -->
-                <div class="tab-view active" id="view-playground">
-                  <div class="playground-grid">
-                    <!-- Left: Route Graph -->
-                    <div class="card" id="playgroundGraphPane">
-                      <div class="pane-header">
-                        <span class="pane-title">Route graph</span>
-                        <button type="button" class="btn btn-ghost btn-sm" id="sbSyncBtn">Refresh</button>
-                      </div>
-
-                      <div class="route-flow">
-                        <div class="route-node">
-                          <div class="route-node-top">
-                            <span class="route-node-title">Incoming OpenAI request</span>
-                            <span class="status-badge">POST /v1/chat/completions</span>
-                          </div>
-                        </div>
-
-                        <div class="route-node" id="graphCacheNode">
-                          <div class="route-node-top">
-                            <span class="route-node-title">L1 exact + L2 semantic cache</span>
-                            <span class="status-badge" id="graphCachePill">Ready</span>
-                          </div>
-                          <div class="route-node-sub mono" id="graphCacheMeta">embedder: local-semantic-384 &middot; &tau;=0.78</div>
-                        </div>
-
-                        <div class="provider-list" id="liveProviderGraph">
-                          <div class="skeleton-row"><div class="skeleton skeleton-line w-60"></div><div class="skeleton skeleton-line w-30"></div></div>
-                        </div>
-                      </div>
-
-                      <div class="mini-stats-3">
-                        <div class="stat-card">
-                          <span class="stat-label">Hit rate</span>
-                          <strong class="stat-value mono" id="sbHitRate">&mdash;</strong>
-                        </div>
-                        <div class="stat-card">
-                          <span class="stat-label">L1 / L2</span>
-                          <strong class="stat-value mono" id="sbHitSplit">&mdash;</strong>
-                        </div>
-                        <div class="stat-card">
-                          <span class="stat-label">Saved</span>
-                          <strong class="stat-value text-success mono" id="sbSaved">&mdash;</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Right: Prompt & Response -->
-                    <div class="card" id="playgroundStudioPane">
-                      <div class="pane-header">
-                        <span class="pane-title">Playground</span>
-                        <span class="pane-subtitle">Enter sends &middot; Shift+Enter for newline</span>
-                      </div>
-
-                      <div class="preset-chips">
-                        <button type="button" class="btn btn-secondary btn-sm" id="presetAskBtn">Ask</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="presetParaphraseBtn">Paraphrase</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="presetOutageBtn">Simulate outage</button>
-                      </div>
-
-                      <form id="chatForm" class="studio-form">
-                        <div class="textarea-wrap">
-                          <textarea id="promptInput" class="input-textarea" rows="3" maxlength="2000"
-                            placeholder="Ask a question to test routing, semantic caching, or failover...">What HTTP status code means Too Many Requests?</textarea>
-                          <div class="char-counter" id="promptCharCounter">48 / 2,000</div>
-                        </div>
-
-                        <div class="studio-controls">
-                          <select id="modelSelect" class="select-field" aria-label="Routing mode">
-                            <option value="auto">Auto (priority + failover)</option>
-                            <option value="fastest">Fastest (lowest latency)</option>
-                            <option value="cheapest">Cheapest ($/1M tokens)</option>
-                          </select>
-
-                          <select id="cachePolicySelect" class="select-field" aria-label="Cache setting">
-                            <option value="">Cache: On (L1 + L2)</option>
-                            <option value="bypass">Cache: Bypass</option>
-                            <option value="refresh">Cache: Refresh</option>
-                          </select>
-
-                          <label class="toggle-check">
-                            <input type="checkbox" id="streamToggle" checked />
-                            <span>Stream</span>
-                          </label>
-
-                          <button type="submit" class="btn btn-primary" id="sendChatBtn">Send</button>
-                        </div>
-                      </form>
-
-                      <div class="response-panel">
-                        <div class="response-head">
-                          <span class="pane-title">Response</span>
-                          <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
-                        </div>
-                        <div class="response-body" id="chatOutput">
-                          <span class="text-muted">Send a prompt above or run the 30-second demo to inspect live streaming output, cache recall, and failover traces.</span>
-                        </div>
-                        <div class="response-trace-foot" id="respTelemetryFoot">
-                          <span>Waiting for request</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                <div class="cache-trace-rows" id="bentoCacheRows">
+                  <button type="button" class="ctrace-row is-selected" data-stage-pick="l2">
+                    <span class="ctrace-query">&ldquo;Which HTTP code is for rate limiting?&rdquo;</span>
+                    <span class="pill-closed">L2 hit &middot; 0.94</span>
+                    <span class="ctrace-lat kpi-green">1.4 ms</span>
+                  </button>
+                  <button type="button" class="ctrace-row" data-stage-pick="l1">
+                    <span class="ctrace-query">&ldquo;What HTTP status code means Too Many Requests?&rdquo;</span>
+                    <span class="pill-closed">L1 exact</span>
+                    <span class="ctrace-lat kpi-green">0.4 ms</span>
+                  </button>
+                  <button type="button" class="ctrace-row" data-stage-pick="miss">
+                    <span class="ctrace-query">&ldquo;Explain sliding-window circuit breakers&rdquo;</span>
+                    <span class="ctrace-miss-pill">Miss &middot; stored</span>
+                    <span class="ctrace-lat">412 ms</span>
+                  </button>
                 </div>
 
-                <!-- Tab 2: Compare -->
-                <div class="tab-view" id="view-compare">
-                  <form id="arenaForm" class="compare-bar">
-                    <input type="text" id="arenaPromptInput" class="input-field" maxlength="2000"
-                      value="Explain sliding-window circuit breakers in two sentences."
-                      placeholder="Enter a prompt to race all active providers..." aria-label="Compare prompt" />
-                    <button type="submit" class="btn btn-primary" id="runArenaBtn">Run comparison</button>
-                  </form>
-
-                  <div id="compareEmptyState" class="empty-state-card">
-                    <h4>No comparison run yet</h4>
-                    <p>Send one prompt concurrently across all active providers to compare latency, throughput, and cost per token.</p>
-                    <button type="button" class="btn btn-primary" id="emptyCompareBtn">Run comparison</button>
+                <div class="cache-speed-bar">
+                  <div class="speed-line">
+                    <span class="speed-lbl">Cached (L1/L2)</span>
+                    <div class="speed-track"><div class="speed-fill-hit" style="width: 3.5%"></div></div>
+                    <span class="speed-val kpi-green">1.4 ms &middot; $0</span>
                   </div>
-
-                  <div id="compareResultsWrap" class="hidden">
-                    <div class="pane-header">
-                      <span class="pane-title">Provider race results</span>
-                      <span class="pane-subtitle mono" id="arenaWallTime"></span>
-                    </div>
-
-                    <div class="data-table-wrap">
-                      <table class="data-table">
-                        <thead>
-                          <tr>
-                            <th>Provider</th>
-                            <th>TTFT / Latency</th>
-                            <th>Total time</th>
-                            <th>Tokens</th>
-                            <th>Cost</th>
-                          </tr>
-                        </thead>
-                        <tbody id="compareTableBody"></tbody>
-                      </table>
-                    </div>
-
-                    <div class="compare-outputs-grid" id="arenaCards"></div>
-
-                    <div class="sparkline-box hidden" id="sparklineBox">
-                      <div class="pane-header">
-                        <span class="pane-title">Session latency &amp; cache hit trend</span>
-                        <span class="pane-subtitle" id="sparkSummary">Live session samples</span>
-                      </div>
-                      <svg id="telemetrySparkline" viewBox="0 0 420 80" preserveAspectRatio="none" class="sparkline-svg"></svg>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Tab 3: Cache -->
-                <div class="tab-view" id="view-cache">
-                  <div class="stats-4col">
-                    <div class="stat-card">
-                      <span class="stat-label">Avg cached latency</span>
-                      <strong class="stat-value mono" id="cacheAvgMs">&mdash;</strong>
-                    </div>
-                    <div class="stat-card">
-                      <span class="stat-label">Cache hit rate</span>
-                      <strong class="stat-value mono" id="cacheHitPct">&mdash;</strong>
-                    </div>
-                    <div class="stat-card">
-                      <span class="stat-label">Stored vectors</span>
-                      <strong class="stat-value mono" id="cacheEntriesCount">&mdash;</strong>
-                    </div>
-                    <div class="stat-card">
-                      <span class="stat-label">USD saved</span>
-                      <strong class="stat-value text-success mono" id="cacheSavedTotal">&mdash;</strong>
-                    </div>
-                  </div>
-
-                  <div class="card" style="margin-bottom: 16px;">
-                    <div class="pane-header">
-                      <span class="pane-title">Traffic breakdown</span>
-                      <button type="button" class="btn btn-danger btn-sm" id="purgeCacheBtn">Clear my cache</button>
-                    </div>
-
-                    <div class="seg-progress" aria-label="Cache hit distribution">
-                      <div class="seg-l1" id="segL1" style="width: 0%"></div>
-                      <div class="seg-l2" id="segL2" style="width: 0%"></div>
-                      <div class="seg-up" id="segUp" style="width: 0%"></div>
-                    </div>
-
-                    <div class="seg-legend">
-                      <span><i class="swatch swatch-l1"></i>L1 exact (<strong id="legL1" class="mono">0</strong>)</span>
-                      <span><i class="swatch swatch-l2"></i>L2 semantic (<strong id="legL2" class="mono">0</strong>)</span>
-                      <span><i class="swatch swatch-up"></i>Upstream miss (<strong id="legMiss" class="mono">0</strong>)</span>
-                    </div>
-
-                    <div class="threshold-control">
-                      <div class="threshold-slider-group">
-                        <label for="tauSlider" class="pane-title">Cosine threshold &tau; = <strong class="mono" id="tauVal">0.78</strong></label>
-                        <input type="range" id="tauSlider" min="0.55" max="0.98" step="0.01" value="0.78" />
-                        <span class="pane-subtitle">Lower &tau; &rarr; more hits, higher risk of a wrong cached answer</span>
-                      </div>
-                      <div style="min-width: 180px;">
-                        <label for="tenantInput" class="pane-subtitle" style="display:block; margin-bottom:4px;">Tenant scope</label>
-                        <input type="text" id="tenantInput" class="input-field" value="demo-workspace" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="card">
-                    <div class="pane-header">
-                      <span class="pane-title">Cache log</span>
-                      <span class="pane-subtitle">Session intercepts</span>
-                    </div>
-                    <div id="cacheHitLog">
-                      <div class="empty-state-card">
-                        <h4>No cache requests recorded yet</h4>
-                        <p>Run a seed question followed by a paraphrase to see L2 cosine matching in action.</p>
-                        <button type="button" class="btn btn-primary btn-sm" id="cacheRunParaphraseBtn">Run paraphrase demo</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Tab 4: Providers -->
-                <div class="tab-view" id="view-providers">
-                  <div class="pane-header">
-                    <div>
-                      <span class="pane-title">Active providers</span>
-                      <span class="pane-subtitle" style="margin-left: 8px;">Outages simulated here stay isolated to your session</span>
-                    </div>
-                    <button type="button" class="btn btn-secondary btn-sm" id="resetAllCircuitsBtn">Reset all circuits</button>
-                  </div>
-
-                  <div class="data-table-wrap">
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th>Provider</th>
-                          <th>Status</th>
-                          <th>Calls</th>
-                          <th>p50 / p95</th>
-                          <th>$/1M tokens</th>
-                          <th>Session action</th>
-                        </tr>
-                      </thead>
-                      <tbody id="circuitsTable"></tbody>
-                    </table>
-                  </div>
-
-                  <details class="byok-details" id="byokDetails">
-                    <summary id="skippedSummary">Bring your own key &middot; 0 more providers</summary>
-                    <div class="byok-list" id="skippedGrid"></div>
-                  </details>
-                </div>
-
-                <!-- Tab 5: Connect -->
-                <div class="tab-view" id="view-connect">
-                  <div class="connect-grid">
-                    <div class="code-block">
-                      <div class="code-block-head">
-                        <div class="tabs" id="codeTabs" role="tablist" aria-label="Connect language tabs">
-                          <button type="button" class="tab-btn sdk-tab active" data-lang="python" role="tab" aria-selected="true">Python</button>
-                          <button type="button" class="tab-btn sdk-tab" data-lang="node" role="tab" aria-selected="false">TypeScript</button>
-                          <button type="button" class="tab-btn sdk-tab" data-lang="curl" role="tab" aria-selected="false">cURL</button>
-                          <button type="button" class="tab-btn sdk-tab" data-lang="cursor" role="tab" aria-selected="false">Cursor</button>
-                        </div>
-                        <button type="button" class="btn btn-secondary btn-sm" id="copyCodeBtn">Copy</button>
-                      </div>
-                      <div class="code-scroll-wrap">
-                        <pre class="code-pre"><code id="codeBlock"></code></pre>
-                      </div>
-                    </div>
-
-                    <div class="card connect-stack">
-                      <div class="pane-title">Gateway endpoint</div>
-                      <div>
-                        <label for="sdkBaseUrlField" class="pane-subtitle" style="display:block; margin-bottom:4px;">OpenAI base URL</label>
-                        <div class="url-copy-row">
-                          <input type="text" id="sdkBaseUrlField" class="input-field mono" readonly />
-                          <button type="button" class="btn btn-secondary btn-sm" id="copyBaseUrlBtn">Copy</button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <button type="button" class="btn btn-primary" id="testConnectionBtn">Test connection</button>
-                      </div>
-
-                      <div class="connect-test-result hidden" id="connectTestResult"></div>
-
-                      <div>
-                        <label for="apiKeyInput" class="pane-subtitle" style="display:block; margin-bottom:4px;">Bearer key (optional in demo)</label>
-                        <input type="password" id="apiKeyInput" class="input-field" placeholder="Not required in demo mode" autocomplete="off" />
-                      </div>
-
-                      <div class="endpoint-links">
-                        <a class="btn btn-ghost btn-sm mono" href="/healthz" target="_blank" rel="noopener">/healthz</a>
-                        <a class="btn btn-ghost btn-sm mono" href="/readyz" target="_blank" rel="noopener">/readyz</a>
-                        <a class="btn btn-ghost btn-sm mono" href="/v1/models" target="_blank" rel="noopener">/v1/models</a>
-                        <a class="btn btn-ghost btn-sm mono" href="/metrics" target="_blank" rel="noopener">/metrics</a>
-                      </div>
-                    </div>
+                  <div class="speed-line">
+                    <span class="speed-lbl">Upstream LLM</span>
+                    <div class="speed-track"><div class="speed-fill-up" style="width: 100%"></div></div>
+                    <span class="speed-val">412 ms &middot; $0.00018/req</span>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <!-- Collapsible Logs Drawer (closed by default) -->
-              <div class="logs-drawer is-closed" id="logsDrawer">
-                <button type="button" class="logs-drawer-bar" id="logsToggleBtn" aria-expanded="false" aria-controls="logsDrawerBody">
-                  <span>Logs <span class="text-muted mono" id="logsCount">(0)</span></span>
-                  <span id="logsToggleLabel">Open</span>
-                </button>
-                <div class="logs-drawer-body" id="logsDrawerBody">
-                  <div class="text-muted" id="logsEmptyMsg">No requests recorded in this session yet.</div>
-                  <div id="logsRows"></div>
+            <!-- View B: Mathematically Accurate Angular Wedge from Origin (Illustrative 2D Projection) -->
+            <div class="cache-slide" id="cacheSlideVector">
+              <div class="vector-proj-stage">
+                <svg class="vector-proj-svg" viewBox="0 0 440 226" fill="none" xmlns="http://www.w3.org/2000/svg"
+                  role="img" aria-label="2D cosine embedding projection showing angular hit wedge from origin">
+                  <line x1="22" y1="168" x2="418" y2="168" class="vp-axis" stroke-width="1" />
+                  <line x1="48" y1="14" x2="48" y2="212" class="vp-axis" stroke-width="1" />
+                  <text x="394" y="162" class="vp-dim-txt" font-family="JetBrains Mono, monospace" font-size="8.5">dim₁</text>
+                  <text x="16" y="24" class="vp-dim-txt" font-family="JetBrains Mono, monospace" font-size="8.5">dim₂</text>
+
+                  <!-- Angular Wedge from origin (48, 168), radius 150, tau = 0.78 -->
+                  <path d="M 48 168 L 80.0 21.5 A 150 150 0 0 1 198.0 167.3 Z"
+                    class="vp-zone-circle" stroke-width="1.2" stroke-dasharray="4 3" />
+                  <text x="148" y="34" class="vp-zone-txt" font-family="JetBrains Mono, monospace" font-size="8.5">cos(u, v) &ge; &tau; (0.78) wedge</text>
+
+                  <!-- Anchor vector u -->
+                  <line x1="48" y1="168" x2="152" y2="83" stroke="#22C55E" stroke-width="2" />
+                  <circle cx="152" cy="83" r="4.5" fill="#22C55E" />
+                  <text x="160" y="76" class="vp-anchor-txt" font-family="JetBrains Mono, monospace" font-size="9">u: &ldquo;HTTP 429&rdquo;</text>
+
+                  <!-- Incoming paraphrase vector v inside angular wedge -->
+                  <line x1="48" y1="168" x2="184" y2="121" stroke="#E85325" stroke-width="2" />
+                  <circle cx="184" cy="121" r="4.5" fill="#E85325" />
+                  <text x="194" y="122" class="vp-query-txt" font-family="JetBrains Mono, monospace" font-size="9">v: &ldquo;Rate limit?&rdquo; (0.94)</text>
+
+                  <!-- Unrelated vector w outside angular wedge -->
+                  <line x1="48" y1="168" x2="188" y2="205" class="vp-axis" stroke-width="1.4" stroke-dasharray="3 3" />
+                  <circle cx="188" cy="205" r="3.5" class="vp-far-dot" />
+                  <text x="198" y="208" class="vp-far-txt" font-family="JetBrains Mono, monospace" font-size="8.5">w: &ldquo;Binary search&rdquo; (0.45)</text>
+
+                  <text x="54" y="182" class="vp-dim-txt" font-family="JetBrains Mono, monospace" font-size="8.5">(0, 0)</text>
+                </svg>
+
+                <div class="vector-proj-foot">
+                  <span><span class="ok-dot"></span> 2D projection (illustrative) &middot; cos(u, v) = <strong>0.94</strong></span>
+                  <span class="kpi-green">L2 hit &middot; &tau; = 0.78</span>
                 </div>
               </div>
             </div>
           </div>
+
+          <div class="arch-foot-note">
+            <span>Local 384-dim feature-hashing embedder (&lt;0.3 ms) &middot; upgrades to OpenAI / Gemini when key is set</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Workspace Console -->
+  <section class="console-section" id="console">
+    <div class="console-intro reveal is-visible">
+      <div>
+        <h2>Live Switchboard</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <p>Every action fires real HTTP &amp; SSE requests isolated to your browser session.</p>
+        <button type="button" class="btn-subtle-xs" id="replayDemoBtn">Replay 30s demo</button>
+      </div>
+    </div>
+
+    <!-- Desktop Window Frame -->
+    <div class="desktop-app reveal is-visible" id="desktopApp">
+      <!-- Window Top Bar -->
+      <div class="app-titlebar">
+        <div class="mac-dots">
+          <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
+        </div>
+        <div class="app-breadcrumb">
+          <span class="session-pill" id="sessionModePill">
+            <span class="ok-dot"></span>
+            <span id="sessionModeLabel">Demo &middot; your session</span>
+          </span>
+          <span class="crumb-root">omniroute</span>
+          <span>/</span>
+          <span id="activeBreadcrumb">Playground</span>
+        </div>
+        <div class="app-top-telemetry">
+          <span class="mini-kpi"><span class="ok-dot"></span><strong id="appHealthy">&mdash;</strong> Healthy</span>
+          <span class="mini-kpi">Hit <strong id="appHitRate">&mdash;</strong></span>
+          <span class="mini-kpi">Saved <strong class="kpi-green" id="appSaved">&mdash;</strong></span>
+          <button type="button" class="app-search-trigger" id="appCmdKBtn">
+            <span>Search or trip...</span>
+            <kbd><span class="mod-key">Ctrl</span> K</kbd>
+          </button>
         </div>
       </div>
-    </section>
-  </main>
 
-  <!-- Mobile Bottom Tab Bar (<768px) -->
-  <nav class="mobile-bottom-bar" aria-label="Mobile dashboard navigation">
+      <div class="app-shell">
+        <!-- Left Sidebar (no 1-5 number badges; shortcuts on hover only) -->
+        <aside class="app-sidebar">
+          <div class="sidebar-brand">
+            <svg width="20" height="20" viewBox="0 0 100 100" fill="none">
+              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
+              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
+              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
+              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
+              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
+            </svg>
+            <span>OmniRoute</span>
+          </div>
+
+          <nav class="sidebar-nav" id="sidebarNav">
+            <button type="button" class="snav-item active" data-tab="playground">
+              <span class="snav-ico">&#8862;</span>
+              <span>Playground</span>
+              <kbd class="snav-hover-kbd">1</kbd>
+            </button>
+            <button type="button" class="snav-item" data-tab="compare">
+              <span class="snav-ico">&#8644;</span>
+              <span>Compare</span>
+              <kbd class="snav-hover-kbd">2</kbd>
+            </button>
+            <button type="button" class="snav-item" data-tab="cache">
+              <span class="snav-ico">&#9672;</span>
+              <span>Cache</span>
+              <kbd class="snav-hover-kbd">3</kbd>
+            </button>
+            <button type="button" class="snav-item" data-tab="providers">
+              <span class="snav-ico">&#9095;</span>
+              <span>Providers</span>
+              <span class="snav-pill" id="sidebarHealthPill">&mdash;</span>
+            </button>
+            <button type="button" class="snav-item" data-tab="connect">
+              <span class="snav-ico">&lt;/&gt;</span>
+              <span>Connect</span>
+              <kbd class="snav-hover-kbd">5</kbd>
+            </button>
+          </nav>
+
+          <div class="sidebar-footer">
+            <button type="button" class="sidebar-cmd-btn" id="sidebarCmdK">
+              <span>Command palette</span>
+              <kbd><span class="mod-key">Ctrl</span> K</kbd>
+            </button>
+            <div class="theme-switch-seg" role="group" aria-label="Theme">
+              <button type="button" class="seg-opt active" data-set-theme="obsidian">Obsidian</button>
+              <button type="button" class="seg-opt" data-set-theme="daylight">Daylight</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main Workspace Column -->
+        <div class="app-main">
+          <!-- First-Run 30s Guided Demo Card -->
+          <div style="padding: 18px 20px 0;" id="firstRunHost">
+            <div class="first-run-overlay hidden" id="firstRunCard">
+              <div class="first-run-head">
+                <div>
+                  <h3>See OmniRoute work in 30 seconds</h3>
+                  <p id="firstRunSub">Run four real requests to watch caching, circuit failover, and model comparison live.</p>
+                </div>
+                <div class="first-run-actions">
+                  <button type="button" class="btn-vermilion" id="startGuidedDemoBtn">Run demo</button>
+                  <button type="button" class="btn-subtle-xs" id="skipGuidedDemoBtn">Skip</button>
+                </div>
+              </div>
+
+              <div class="stepper" id="demoStepper">
+                <div class="step-item" data-demo-step="1">
+                  <span class="step-num">1</span>
+                  <div>
+                    <div class="step-title">Upstream miss</div>
+                    <div class="step-desc" id="stepDesc1">Send initial question</div>
+                  </div>
+                </div>
+                <div class="step-item" data-demo-step="2">
+                  <span class="step-num">2</span>
+                  <div>
+                    <div class="step-title">Semantic hit</div>
+                    <div class="step-desc" id="stepDesc2">Send paraphrase</div>
+                  </div>
+                </div>
+                <div class="step-item" data-demo-step="3">
+                  <span class="step-num">3</span>
+                  <div>
+                    <div class="step-title">Failover relay</div>
+                    <div class="step-desc" id="stepDesc3">Simulate outage &amp; reroute</div>
+                  </div>
+                </div>
+                <div class="step-item" data-demo-step="4">
+                  <span class="step-num">4</span>
+                  <div>
+                    <div class="step-title">Compare race</div>
+                    <div class="step-desc" id="stepDesc4">Benchmark all providers</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hidden" id="demoSummaryWrap">
+                <div class="demo-summary-grid" id="demoSummaryGrid"></div>
+                <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
+                  <button type="button" class="btn-vermilion" id="tryOwnPromptBtn">Try your own prompt</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 1: Playground -->
+          <div class="tab-view active" id="view-playground">
+            <div class="switchboard-split">
+              <!-- Left: Curved Switchboard Route Graph -->
+              <div class="sb-graph-panel" id="playgroundGraphPane">
+                <div class="pane-head">
+                  <span class="pane-label">Live routing graph</span>
+                  <button type="button" class="btn-subtle-xs" id="sbSyncBtn">Refresh</button>
+                </div>
+
+                <div class="routing-tree">
+                  <div class="tree-node node-entry">
+                    <div class="node-title">Incoming OpenAI request</div>
+                    <div class="node-sub">POST /v1/chat/completions</div>
+                  </div>
+
+                  <div class="tree-stem"></div>
+
+                  <div class="tree-node node-cache" id="graphCacheNode">
+                    <div class="node-row-between">
+                      <span class="node-title"><span class="ok-dot"></span> L1 exact + L2 semantic cache</span>
+                      <span class="cache-node-pill" id="graphCachePill">Ready</span>
+                    </div>
+                    <div class="node-sub" id="graphCacheMeta">embedder: local-semantic-384 &middot; &tau;=0.78</div>
+                  </div>
+
+                  <div class="tree-branches" id="liveProviderGraph">
+                    <div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div>
+                  </div>
+                </div>
+
+                <div class="graph-stat-strip">
+                  <div>
+                    <span>Hit rate</span>
+                    <strong id="sbHitRate">&mdash;</strong>
+                  </div>
+                  <div>
+                    <span>L1 / L2</span>
+                    <strong id="sbHitSplit">&mdash;</strong>
+                  </div>
+                  <div>
+                    <span>Saved</span>
+                    <strong class="kpi-green" id="sbSaved">&mdash;</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: Playground Prompt & Response -->
+              <div class="sb-studio-panel" id="playgroundStudioPane">
+                <div class="pane-head">
+                  <span class="pane-label">Playground</span>
+                  <span class="pane-hint">Enter sends &middot; Shift+Enter for newline</span>
+                </div>
+
+                <div class="experiment-pills">
+                  <button type="button" class="exp-pill" id="presetAskBtn">Ask</button>
+                  <button type="button" class="exp-pill exp-accent" id="presetParaphraseBtn">Paraphrase</button>
+                  <button type="button" class="exp-pill" id="presetOutageBtn">Simulate outage</button>
+                </div>
+
+                <form id="chatForm" class="studio-form">
+                  <div>
+                    <textarea id="promptInput" rows="3" maxlength="2000"
+                      placeholder="Ask anything to test routing, failover, or semantic caching...">What HTTP status code means Too Many Requests?</textarea>
+                    <div class="char-counter" id="promptCharCounter">46 / 2,000</div>
+                  </div>
+
+                  <div class="studio-controls">
+                    <select id="modelSelect" title="Routing mode or provider">
+                      <option value="auto">Auto (priority + failover)</option>
+                      <option value="fastest">Fastest (lowest latency)</option>
+                      <option value="cheapest">Cheapest ($/1M tokens)</option>
+                    </select>
+
+                    <select id="cachePolicySelect" title="Cache setting">
+                      <option value="">Cache: On (L1 + L2)</option>
+                      <option value="bypass">Cache: Bypass</option>
+                      <option value="refresh">Cache: Refresh</option>
+                    </select>
+
+                    <label class="inline-check">
+                      <input type="checkbox" id="streamToggle" checked />
+                      <span>Stream</span>
+                    </label>
+
+                    <button type="submit" class="btn-vermilion" id="sendChatBtn">
+                      Send <kbd><span class="mod-key">Ctrl</span> &crarr;</kbd>
+                    </button>
+                  </div>
+                </form>
+
+                <div class="response-card">
+                  <div class="resp-card-head">
+                    <span class="pane-label">Response</span>
+                    <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
+                  </div>
+                  <div class="resp-card-body" id="chatOutput">
+                    <span class="placeholder-txt">Send a prompt above or click Run demo to inspect live streaming output, semantic cache recall, and failover traces.</span>
+                  </div>
+                  <div class="resp-card-foot" id="respTelemetryFoot">
+                    <span>Waiting for request</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Compare -->
+          <div class="tab-view" id="view-compare">
+            <form id="arenaForm" class="raycast-cmd-bar">
+              <span class="cmd-search-ico">&#8981;</span>
+              <input type="text" id="arenaPromptInput" maxlength="2000"
+                value="Explain sliding-window circuit breakers in two sentences."
+                placeholder="Enter a prompt to compare all active providers..." />
+              <span class="cmd-meta-pill" id="arenaCountPill">4 active</span>
+              <button type="submit" class="btn-vermilion" id="runArenaBtn">Run comparison</button>
+            </form>
+
+            <div id="compareEmptyState" class="compare-empty-card">
+              <h4>No comparison run yet</h4>
+              <p>Send one prompt concurrently across all active providers to compare latency, throughput, and cost per token.</p>
+              <button type="button" class="btn-vermilion" id="emptyCompareBtn">Run comparison</button>
+            </div>
+
+            <div id="compareResultsWrap" class="hidden">
+              <div class="pane-head">
+                <span class="pane-label">Provider race results</span>
+                <span class="pane-hint mono" id="arenaWallTime"></span>
+              </div>
+
+              <div class="data-table-wrap" style="margin-bottom: 14px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Provider</th>
+                      <th>TTFT / Latency</th>
+                      <th>Total time</th>
+                      <th>Tokens</th>
+                      <th>Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody id="compareTableBody"></tbody>
+                </table>
+              </div>
+
+              <div class="arena-cards-grid" id="arenaCards"></div>
+
+              <div class="sparkline-card hidden" id="sparklineBox" style="margin-top: 14px;">
+                <div class="pane-head">
+                  <span class="pane-label">Session latency &amp; cache hit trend</span>
+                  <span class="pane-hint" id="sparkSummary">Live session samples</span>
+                </div>
+                <svg id="telemetrySparkline" viewBox="0 0 420 74" preserveAspectRatio="none" class="sparkline-svg"></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Cache -->
+          <div class="tab-view" id="view-cache">
+            <div class="cache-kpi-strip">
+              <div class="kpi-box">
+                <span>Avg cached latency</span>
+                <strong id="cacheAvgMs">&mdash;</strong>
+              </div>
+              <div class="kpi-box">
+                <span>Cache hit rate</span>
+                <strong id="cacheHitPct">&mdash;</strong>
+              </div>
+              <div class="kpi-box">
+                <span>Stored vectors</span>
+                <strong id="cacheEntriesCount">&mdash;</strong>
+              </div>
+              <div class="kpi-box">
+                <span>USD saved</span>
+                <strong class="kpi-green" id="cacheSavedTotal">&mdash;</strong>
+              </div>
+            </div>
+
+            <div class="cache-bar-panel">
+              <div class="pane-head">
+                <span class="pane-label">Traffic breakdown</span>
+                <button type="button" class="btn-danger-xs" id="purgeCacheBtn">Clear my cache</button>
+              </div>
+              <div class="seg-progress">
+                <div class="seg-l1" id="segL1" style="width: 0%"></div>
+                <div class="seg-l2" id="segL2" style="width: 0%"></div>
+                <div class="seg-up" id="segUp" style="width: 0%"></div>
+              </div>
+              <div class="seg-legend">
+                <span><i class="swatch-l1"></i> L1 exact (<b id="legL1">0</b>)</span>
+                <span><i class="swatch-l2"></i> L2 semantic (<b id="legL2">0</b>)</span>
+                <span><i class="swatch-up"></i> Upstream miss (<b id="legMiss">0</b>)</span>
+              </div>
+
+              <div class="threshold-row">
+                <div>
+                  <label for="tauSlider">Cosine threshold &tau; = <strong id="tauVal">0.78</strong></label>
+                  <div class="pane-hint">Lower &tau; &rarr; more hits, higher risk of a wrong cached answer</div>
+                </div>
+                <input type="range" id="tauSlider" min="0.55" max="0.98" step="0.01" value="0.78" />
+                <label class="tenant-inline">
+                  <span>Tenant:</span>
+                  <input type="text" id="tenantInput" value="demo-workspace" />
+                </label>
+              </div>
+            </div>
+
+            <div class="cache-log-panel">
+              <div class="pane-head">
+                <span class="pane-label">Cache log</span>
+                <span class="pane-hint">Session intercepts</span>
+              </div>
+              <div id="cacheHitLog">
+                <div class="compare-empty-card">
+                  <h4>No cache requests recorded yet</h4>
+                  <p>Run a seed question followed by a paraphrase to see L2 cosine matching in action.</p>
+                  <button type="button" class="btn-vermilion" id="cacheRunParaphraseBtn">Run paraphrase demo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Providers -->
+          <div class="tab-view" id="view-providers">
+            <div class="pane-head">
+              <div>
+                <span class="pane-label">Active providers</span>
+                <span class="pane-hint" style="margin-left: 8px;">Outages simulated here stay isolated to your session</span>
+              </div>
+              <button type="button" class="btn-subtle-xs" id="resetAllCircuitsBtn">Reset all circuits</button>
+            </div>
+
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Status</th>
+                    <th>Calls</th>
+                    <th>p50 / p95</th>
+                    <th>$/1M tokens</th>
+                    <th>Session action</th>
+                  </tr>
+                </thead>
+                <tbody id="circuitsTable"></tbody>
+              </table>
+            </div>
+
+            <details class="byok-details" id="byokDetails">
+              <summary id="skippedSummary">Bring your own key &middot; 0 more providers</summary>
+              <div class="byok-list" id="skippedGrid"></div>
+            </details>
+          </div>
+
+          <!-- Tab 5: Connect -->
+          <div class="tab-view" id="view-connect">
+            <div class="sdk-split">
+              <div class="sdk-code-card">
+                <div class="sdk-tabs" id="codeTabs">
+                  <button type="button" class="sdk-tab active" data-lang="python">Python</button>
+                  <button type="button" class="sdk-tab" data-lang="node">TypeScript</button>
+                  <button type="button" class="sdk-tab" data-lang="curl">cURL</button>
+                  <button type="button" class="sdk-tab" data-lang="cursor">Cursor</button>
+                  <button type="button" class="btn-subtle-xs ml-auto" id="copyCodeBtn">Copy</button>
+                </div>
+                <pre class="sdk-pre"><code id="codeBlock"></code></pre>
+              </div>
+
+              <div class="sdk-auth-card">
+                <div class="pane-head" style="margin-bottom:0;">
+                  <span class="pane-label">Gateway connection</span>
+                </div>
+                <label class="field-stack">
+                  <span>OpenAI base URL</span>
+                  <div style="display:flex;gap:6px;">
+                    <input type="text" id="sdkBaseUrlField" class="mono" style="flex:1;min-width:0;" readonly />
+                    <button type="button" class="btn-subtle-xs" id="copyBaseUrlBtn">Copy</button>
+                  </div>
+                </label>
+
+                <div>
+                  <button type="button" class="btn-vermilion" style="width:100%;justify-content:center;" id="testConnectionBtn">Test connection</button>
+                </div>
+
+                <div class="connect-test-result hidden" id="connectTestResult"></div>
+
+                <label class="field-stack">
+                  <span>Bearer key (optional in demo)</span>
+                  <input type="password" id="apiKeyInput" placeholder="Not required in demo mode" autocomplete="off" />
+                </label>
+
+                <div class="sdk-links">
+                  <a href="/healthz" target="_blank" rel="noopener">/healthz</a>
+                  <a href="/readyz" target="_blank" rel="noopener">/readyz</a>
+                  <a href="/v1/models" target="_blank" rel="noopener">/v1/models</a>
+                  <a href="/metrics" target="_blank" rel="noopener">/metrics</a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Logs Drawer (closed by default, streams real requests) -->
+          <div class="logs-drawer is-closed" id="logsDrawer">
+            <button type="button" class="logs-drawer-bar" id="logsToggleBtn" aria-expanded="false" aria-controls="logsDrawerBody">
+              <span>Logs <span class="mono" style="color:var(--ink-3);" id="logsCount">(0)</span></span>
+              <span class="mono" style="color:var(--ink-3);" id="logsToggleLabel">Open</span>
+            </button>
+            <div class="logs-drawer-body" id="logsDrawerBody">
+              <div style="color:var(--ink-3);" id="logsEmptyMsg">No requests recorded in this session yet.</div>
+              <div id="logsRows"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mobile Bottom Tab Bar (appears at <768px when console is in view) -->
+  <nav class="mobile-bottom-bar" aria-label="Mobile console navigation">
     <button type="button" class="mnav-btn active" data-tab="playground">Playground</button>
     <button type="button" class="mnav-btn" data-tab="compare">Compare</button>
     <button type="button" class="mnav-btn" data-tab="cache">Cache</button>
@@ -841,35 +969,175 @@
     <button type="button" class="mnav-btn" data-tab="connect">Connect</button>
   </nav>
 
-  <!-- 8. Footer -->
-  <footer class="landing-footer">
-    <div class="container footer-inner">
-      <div>Built by <strong>Nikhil Saxena</strong> &middot; MIT License</div>
-      <div class="footer-links">
-        <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://www.linkedin.com/in/nikhil-saxena-codes/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-        <a href="mailto:nikhilsaxenaworks@gmail.com">Contact</a>
+  <!-- Connect In One Line Section -->
+  <section class="landing-code-section" id="landing-code">
+    <div class="section-ambient-glow" aria-hidden="true"></div>
+    <div class="landing-section-wrap">
+      <div class="console-intro">
+        <div>
+          <span class="arch-index">03 / OpenAI wire integration</span>
+          <h2>Connect in one line</h2>
+        </div>
+        <p>Use your existing OpenAI client or point Cursor directly at the gateway &mdash; zero wrapper SDKs required.</p>
+      </div>
+
+      <div class="arch-chassis landing-connect-chassis">
+        <div class="arch-top-sheen" aria-hidden="true"></div>
+        <div class="sdk-tabs" id="landingCodeTabs" role="tablist" aria-label="Landing SDK language tabs">
+          <button type="button" class="sdk-tab active" data-landing-lang="python" role="tab" aria-selected="true">Python</button>
+          <button type="button" class="sdk-tab" data-landing-lang="node" role="tab" aria-selected="false">TypeScript</button>
+          <button type="button" class="sdk-tab" data-landing-lang="curl" role="tab" aria-selected="false">cURL</button>
+          <button type="button" class="sdk-tab" data-landing-lang="cursor" role="tab" aria-selected="false">Cursor</button>
+          <button type="button" class="btn-subtle-xs ml-auto" id="landingCopyCodeBtn">Copy</button>
+        </div>
+        <div class="landing-code-body">
+          <pre class="sdk-pre"><code id="landingCodeBlock"></code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture & Embedder Notes -->
+  <section class="landing-arch-section" id="architecture">
+    <div class="landing-section-wrap">
+      <div class="arch-chassis landing-arch-chassis">
+        <div class="arch-top-sheen" aria-hidden="true"></div>
+        <div class="landing-arch-head">
+          <div>
+            <span class="arch-index">04 / Under the hood</span>
+            <h3>Architecture &amp; embedder notes</h3>
+          </div>
+          <span class="arch-live-tag"><span class="ok-dot"></span>Single Go binary</span>
+        </div>
+
+        <div class="arch-pipeline" aria-label="Gateway internal request stages">
+          <span class="arch-box">OpenAI SDK / Web UI</span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="arch-box">Auth &amp; IP token bucket</span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="arch-box arch-box-accent">L1 exact + L2 semantic cache</span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="arch-box">Router &amp; circuit breakers</span>
+          <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          <span class="arch-box">Active providers</span>
+        </div>
+
+        <p class="arch-note">
+          <strong>How the local 384-dim embedder works:</strong> When no external embedding key is set, OmniRoute runs an in-process 384-dimensional feature-hashing vectorizer (stopword filtering, suffix stemming, domain concepts, word bigrams, and character 4-grams projected onto an L2-normalized vector) in under 0.3 ms. When an OpenAI or Gemini provider key is configured with <code class="mono-inline">embedding.provider: auto</code>, it automatically upgrades to dense neural embeddings.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minimal Center-Aligned Editorial Footer -->
+  <footer class="site-footer">
+    <div class="footer-frame">
+      <div class="footer-center">
+        <a href="#hero" class="brand footer-brand">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
+              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
+              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
+              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
+              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
+              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
+              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
+            </svg>
+          </span>
+          <span class="brand-name">OmniRoute</span>
+        </a>
+
+        <div class="footer-badge-pill">
+          <span class="eyebrow-dot"></span>
+          <span>Single-binary Go gateway &middot; Zero keys needed</span>
+        </div>
+
+        <div class="footer-links-row">
+          <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank" rel="noopener noreferrer"
+            class="footer-social-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.13-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <span class="footer-sep" aria-hidden="true">&middot;</span>
+          <a href="https://www.linkedin.com/in/nikhil-saxena-codes/" target="_blank" rel="noopener noreferrer"
+            class="footer-social-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M4.98 3.5A2.48 2.48 0 1 0 5 8.46 2.48 2.48 0 0 0 4.98 3.5zM2.8 9.8h4.36V21.5H2.8V9.8zm7.06 0h4.18v1.6h.06c.58-1.1 2-2.26 4.12-2.26 4.4 0 5.22 2.9 5.22 6.66v5.7h-4.36v-5.05c0-1.2-.02-2.75-1.68-2.75-1.68 0-1.94 1.31-1.94 2.66v5.14H9.86V9.8z" />
+            </svg>
+            <span>LinkedIn</span>
+          </a>
+          <span class="footer-sep" aria-hidden="true">&middot;</span>
+          <a href="mailto:nikhilsaxenaworks@gmail.com" class="footer-social-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+            <span>nikhilsaxenaworks@gmail.com</span>
+          </a>
+        </div>
+
+        <div class="footer-colophon">
+          <span>Built by <strong>Nikhil Saxena</strong> &middot; MIT</span>
+        </div>
       </div>
     </div>
   </footer>
 
   <!-- Command Palette Modal -->
-  <div class="cmdk-backdrop hidden" id="cmdkModal" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="cmdk-backdrop hidden" id="cmdkModal" role="dialog" aria-modal="true" aria-label="Command Palette">
     <div class="cmdk-box">
+      <div class="cmdk-top-sheen" aria-hidden="true"></div>
       <div class="cmdk-input-row">
+        <span class="cmdk-search-glyph" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7" />
+            <path d="M13.6 13.6L17.5 17.5" stroke="#E85325" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </span>
         <input type="text" id="cmdkInput" placeholder="Search commands, routes, or providers..." autocomplete="off" />
-        <kbd class="kbd">Esc</kbd>
+        <kbd class="kbd-sculpt">ESC</kbd>
       </div>
       <div class="cmdk-list" id="cmdkList"></div>
       <div class="cmdk-foot">
-        <span id="cmdkCountLabel">OmniRoute actions</span>
-        <span><kbd class="kbd">&uarr;&darr;</kbd> Move &middot; <kbd class="kbd">&crarr;</kbd> Run</span>
+        <span class="cmdk-foot-brand">
+          <svg width="13" height="13" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <path
+              d="M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14"
+              stroke="currentColor" stroke-width="11" />
+            <path d="M4 64h20c16 0 24-26 44-26h28M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="11" />
+          </svg>
+          <span id="cmdkCountLabel">OmniRoute Actions</span>
+        </span>
+        <div class="cmdk-foot-keys">
+          <span><kbd class="kbd-sculpt">&uarr;&darr;</kbd> Move</span>
+          <span><kbd class="kbd-sculpt">&crarr;</kbd> Run</span>
+        </div>
       </div>
     </div>
   </div>
 
-  <script src="/ui/ui_kit.js?v=50"></script>
-  <script src="/ui/app.js?v=50"></script>
+  <!-- Bespoke Machined SVG Pointer (Desktop Fine-Pointer Only) -->
+  <div class="omni-pointer" id="omniPointer" aria-hidden="true">
+    <svg class="ptr-arrow" width="20" height="22" viewBox="0 0 20 22" fill="none">
+      <path class="ptr-body" d="M2 1.5L17.5 11.2L10.4 12.6L7.2 19.2L2 1.5Z" stroke-width="1.35" stroke-linejoin="miter" />
+      <path class="ptr-notch" d="M2.6 2.8L8.4 6.4L5.2 8.2L2.6 2.8Z" />
+    </svg>
+    <svg class="ptr-crosshair" width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <path d="M9 1V6.5M9 11.5V17M1 9H6.5M11.5 9H17" stroke="currentColor" stroke-width="1.15" />
+      <rect x="7.5" y="7.5" width="3" height="3" stroke="#E85325" stroke-width="1" />
+    </svg>
+    <span class="ptr-hud" id="omniPointerHud"></span>
+  </div>
+
+  <script src="/ui/ui_kit.js?v=60"></script>
+  <script src="/ui/bg_cinema.js?v=60"></script>
+  <script src="/ui/app.js?v=60"></script>
 </body>
 
 </html>

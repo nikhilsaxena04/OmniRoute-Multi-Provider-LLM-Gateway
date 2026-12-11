@@ -38,29 +38,30 @@
     return String(Math.round(v));
   }
 
-  // --- Theme System (Single token set, respects prefers-color-scheme) ---
+  // --- Theme System (Obsidian dark <-> Archival Daylight) ---
   function getPreferredTheme() {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "light" || saved === "dark") return saved;
+    if (saved === "daylight" || saved === "light") return "daylight";
+    if (saved === "obsidian" || saved === "dark") return "obsidian";
     if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
-      return "light";
+      return "daylight";
     }
-    return "dark";
+    return "obsidian";
   }
 
   function applyTheme(theme, persist = false) {
-    const t = theme === "light" ? "light" : "dark";
+    const t = (theme === "light" || theme === "daylight") ? "daylight" : "obsidian";
     document.documentElement.setAttribute("data-theme", t);
     if (persist) localStorage.setItem(THEME_STORAGE_KEY, t);
     const metaTheme = document.getElementById("metaThemeColor");
     if (metaTheme) {
-      metaTheme.setAttribute("content", t === "light" ? "#fafafa" : "#090a0d");
+      metaTheme.setAttribute("content", t === "daylight" ? "#f5f2ea" : "#07080a");
     }
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
-      const next = t === "dark" ? "Switch to light theme" : "Switch to dark theme";
+      const next = t === "obsidian" ? "Switch to Archival Daylight" : "Switch to Obsidian Dark";
       btn.setAttribute("aria-label", next);
       btn.setAttribute("title", next);
-      btn.setAttribute("aria-pressed", t === "light" ? "true" : "false");
+      btn.setAttribute("aria-pressed", t === "daylight" ? "true" : "false");
     });
     document.querySelectorAll("[data-set-theme]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-set-theme") === t);
@@ -183,8 +184,9 @@
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (e) => {
       if (!localStorage.getItem(THEME_STORAGE_KEY)) {
-        applyTheme(e.matches ? "light" : "dark", false);
+        applyTheme(e.matches ? "daylight" : "obsidian", false);
       }
     });
   }
 })();
+

@@ -13,13 +13,14 @@
   });
   const sdkBaseField = document.getElementById("sdkBaseUrlField");
   if (sdkBaseField) sdkBaseField.value = v1Base;
+  const heroCliCopy = document.getElementById("heroCliCopy");
+  if (heroCliCopy) heroCliCopy.setAttribute("data-copy", v1Base);
 
   // State
   let activeTab = "playground";
   let activeLang = "python";
   let knownProviders = [];
   let lastRoutedProvider = "";
-  let serverHealthy = false;
   let hasCompareRun = false;
   let guidedDemoRunning = false;
   const latencySamples = [];
@@ -28,9 +29,10 @@
 
   const els = {
     topThemeBtn: document.getElementById("topThemeBtn"),
+    heroCliCopy,
+    heroCliStatus: document.getElementById("heroCliStatus"),
     heroRunDemoBtn: document.getElementById("heroRunDemoBtn"),
-    heroCopyDiffBtn: document.getElementById("heroCopyDiffBtn"),
-    navOpenDemoBtn: document.getElementById("navOpenDemoBtn"),
+    heroCmdTrigger: document.getElementById("heroCmdTrigger"),
     replayDemoBtn: document.getElementById("replayDemoBtn"),
     sessionModeLabel: document.getElementById("sessionModeLabel"),
     activeBreadcrumb: document.getElementById("activeBreadcrumb"),
@@ -77,6 +79,7 @@
 
     arenaForm: document.getElementById("arenaForm"),
     arenaPromptInput: document.getElementById("arenaPromptInput"),
+    arenaCountPill: document.getElementById("arenaCountPill"),
     runArenaBtn: document.getElementById("runArenaBtn"),
     emptyCompareBtn: document.getElementById("emptyCompareBtn"),
     compareEmptyState: document.getElementById("compareEmptyState"),
@@ -86,7 +89,6 @@
     arenaCards: document.getElementById("arenaCards"),
     sparklineBox: document.getElementById("sparklineBox"),
     telemetrySparkline: document.getElementById("telemetrySparkline"),
-    sparkSummary: document.getElementById("sparkSummary"),
 
     cacheAvgMs: document.getElementById("cacheAvgMs"),
     cacheHitPct: document.getElementById("cacheHitPct"),
@@ -113,6 +115,9 @@
     codeTabs: document.getElementById("codeTabs"),
     codeBlock: document.getElementById("codeBlock"),
     copyCodeBtn: document.getElementById("copyCodeBtn"),
+    landingCodeTabs: document.getElementById("landingCodeTabs"),
+    landingCodeBlock: document.getElementById("landingCodeBlock"),
+    landingCopyCodeBtn: document.getElementById("landingCopyCodeBtn"),
     copyBaseUrlBtn: document.getElementById("copyBaseUrlBtn"),
     testConnectionBtn: document.getElementById("testConnectionBtn"),
     connectTestResult: document.getElementById("connectTestResult"),
@@ -131,7 +136,7 @@
     cmdkCountLabel: document.getElementById("cmdkCountLabel"),
   };
 
-  // Optional API Key persistence (not needed in zero-key demo)
+  // Optional API Key persistence
   if (els.apiKeyInput) {
     els.apiKeyInput.value = sessionStorage.getItem("omniroute_key") || "";
     els.apiKeyInput.addEventListener("input", () => {
@@ -147,27 +152,79 @@
     return h;
   }
 
-  // Theme toggle
+  // Theme switching (obsidian <-> daylight)
   if (els.topThemeBtn) {
     els.topThemeBtn.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme");
-      UI.applyTheme(cur === "light" ? "dark" : "light", true);
+      UI.applyTheme(cur === "daylight" ? "obsidian" : "daylight", true);
     });
   }
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => UI.applyTheme(btn.getAttribute("data-set-theme"), true));
+  });
 
-  // Landing base_url copy
-  if (els.heroCopyDiffBtn) {
-    els.heroCopyDiffBtn.addEventListener("click", async () => {
-      const ok = await UI.copyText(v1Base);
-      els.heroCopyDiffBtn.textContent = ok ? "Copied" : "Copy URL";
-      UI.showToast(ok ? "Copied base URL" : "Unable to copy", ok ? "success" : "info");
+  // Unified 60fps damped capsule morph on scroll (from commits 41ab6ce / 1e62070)
+  const topNavWrap = document.querySelector(".top-nav-wrap");
+  if (topNavWrap) {
+    let navP = 0;
+    let navRaf = null;
+    const getTargetNavP = () => Math.max(0, Math.min(1, window.scrollY / 280));
+    const stepNavMorph = () => {
+      const target = getTargetNavP();
+      navP += (target - navP) * 0.085;
+      if (Math.abs(target - navP) < 0.001) {
+        navP = target;
+        navRaf = null;
+      } else {
+        navRaf = requestAnimationFrame(stepNavMorph);
+      }
+      topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
+    };
+    const onNavScroll = () => {
+      if (!navRaf) navRaf = requestAnimationFrame(stepNavMorph);
+    };
+    window.addEventListener("scroll", onNavScroll, { passive: true });
+    navP = getTargetNavP();
+    topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
+  }
+
+  // Scroll reveal + mobile console visibility observer
+  const revealObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add("is-visible");
+      });
+    },
+    { threshold: 0.08 }
+  );
+  document.querySelectorAll(".reveal").forEach((el) => revealObserver.observe(el));
+
+  const consoleSection = document.getElementById("console");
+  if (consoleSection) {
+    const consoleObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          document.body.classList.toggle("console-in-view", entry.isIntersecting);
+        });
+      },
+      { threshold: 0.06 }
+    );
+    consoleObserver.observe(consoleSection);
+  }
+
+  // Hero Base URL copy pill
+  if (els.heroCliCopy) {
+    els.heroCliCopy.addEventListener("click", async () => {
+      const txt = els.heroCliCopy.getAttribute("data-copy") || v1Base;
+      const ok = await UI.copyText(txt);
+      if (els.heroCliStatus) els.heroCliStatus.textContent = ok ? "Copied ✓" : "Select";
       setTimeout(() => {
-        els.heroCopyDiffBtn.textContent = "Copy URL";
+        if (els.heroCliStatus) els.heroCliStatus.textContent = "Copy";
       }, 1500);
     });
   }
 
-  // Tab navigation (sidebar + mobile bottom bar + jump links)
+  // Tab Navigation
   const tabTitles = {
     playground: "Playground",
     compare: "Compare",
@@ -181,7 +238,11 @@
     activeTab = tab;
     if (els.activeBreadcrumb) els.activeBreadcrumb.textContent = tabTitles[tab];
     document.querySelectorAll(".snav-item, .mnav-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-tab") === tab);
+      const active = btn.getAttribute("data-tab") === tab;
+      btn.classList.toggle("active", active);
+      if (active && window.innerWidth <= 1040 && btn.scrollIntoView) {
+        btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
     });
     document.querySelectorAll(".tab-view").forEach((view) => {
       view.classList.toggle("active", view.id === `view-${tab}`);
@@ -196,18 +257,16 @@
     link.addEventListener("click", () => switchTab(link.getAttribute("data-jump-tab")));
   });
 
-  // Logs drawer (closed by default)
+  // Collapsible Logs Drawer (closed by default, streams real requests)
   function setLogsDrawer(open) {
     if (!els.logsDrawer) return;
     els.logsDrawer.classList.toggle("is-closed", !open);
     els.logsToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
     els.logsToggleLabel.textContent = open ? "Close" : "Open";
   }
-
   if (els.logsToggleBtn) {
     els.logsToggleBtn.addEventListener("click", () => {
-      const isClosed = els.logsDrawer.classList.contains("is-closed");
-      setLogsDrawer(isClosed);
+      setLogsDrawer(els.logsDrawer.classList.contains("is-closed"));
     });
   }
 
@@ -224,7 +283,7 @@
       .slice(0, 40)
       .map((ev) => {
         const cacheTag = ev.cache || (ev.message ? "event" : "—");
-        const statusCls = ev.status >= 400 ? "text-danger" : "text-success";
+        const statusCls = ev.status >= 400 ? "t-err" : "t-ok";
         return `
           <div class="log-row">
             <span>${UI.escapeHTML(ev.timestamp || "")}</span>
@@ -260,12 +319,10 @@
           renderCacheHitLog();
         } catch {}
       });
-    } catch {
-      // Fallback to /api/stats polling
-    }
+    } catch {}
   }
 
-  // Live status polling via /api/stats (session-aware, truthful)
+  // Live Status Polling via /api/stats (session-aware, truthful)
   async function refreshStatus() {
     try {
       const res = await fetch("/api/stats", { headers: authHeaders(), cache: "no-store" });
@@ -281,10 +338,8 @@
       const healthyCount = providers.filter((p) => p.state !== "OPEN").length;
       const ratio = `${healthyCount}/${providers.length}`;
       if (els.appHealthy) els.appHealthy.textContent = ratio;
-      if (els.sidebarHealthPill) {
-        els.sidebarHealthPill.textContent = ratio;
-        els.sidebarHealthPill.classList.toggle("is-degraded", healthyCount < providers.length);
-      }
+      if (els.sidebarHealthPill) els.sidebarHealthPill.textContent = ratio;
+      if (els.arenaCountPill) els.arenaCountPill.textContent = `${providers.length} active`;
 
       const hasReqs = (data.requests || 0) > 0;
       const hitPct = UI.formatPct(data.hit_rate);
@@ -339,9 +394,9 @@
       if (els.liveProviderGraph) {
         els.liveProviderGraph.innerHTML = `
           <div class="inline-error-card">
-            <strong>Unable to reach gateway stats</strong>
+            <strong>Cannot reach /api/stats</strong>
             <p>${UI.escapeHTML(err.message)}</p>
-            <div><button type="button" class="btn btn-secondary btn-sm" id="retryStatsBtn">Retry</button></div>
+            <div><button type="button" class="btn-subtle-xs" id="retryStatsBtn">Retry</button></div>
           </div>`;
         const retryBtn = document.getElementById("retryStatsBtn");
         if (retryBtn) retryBtn.addEventListener("click", refreshStatus);
@@ -349,10 +404,11 @@
     }
   }
 
+  // Curved Circuit Tree Branches (preserving commit 0bbf607 aesthetics + friendly names & real p50)
   function renderLiveProviderGraph(providers) {
     if (!els.liveProviderGraph) return;
     if (!providers.length) {
-      els.liveProviderGraph.innerHTML = `<div class="text-muted">No active providers configured.</div>`;
+      els.liveProviderGraph.innerHTML = `<div class="loading-row">No active providers.</div>`;
       return;
     }
     els.liveProviderGraph.innerHTML = providers
@@ -367,21 +423,21 @@
             : UI.statusBadgeHTML("closed", "Closed");
         const p50 = p.calls > 0 ? UI.formatMs(p.p50_ms) : "—";
         const action = isOpen ? "reset" : "trip";
-        const btnLabel = isOpen ? "Reset" : "Trip";
+        const label = isOpen ? "Reset" : "Trip";
         return `
-          <div class="prov-row ${isOpen ? "is-open" : ""} ${isActive ? "is-active-route" : ""}">
-            <div class="prov-meta">
-              <div class="prov-name">${UI.escapeHTML(p.display_name || p.name)}</div>
-              <div class="prov-model-id">${UI.escapeHTML(p.model_id)}</div>
+        <div class="prov-branch-row ${isOpen ? "is-open" : ""} ${isActive ? "is-active-route" : ""}">
+          <div class="prov-branch-left" style="flex:1;min-width:0;">
+            <div class="prov-meta-stack">
+              <span class="prov-friendly">${UI.escapeHTML(p.display_name || p.name)}</span>
+              <span class="prov-model-sub">${UI.escapeHTML(p.model_id)}</span>
             </div>
-            <div class="prov-right">
-              <span class="mono text-muted" style="font-size:12px;">${p50}</span>
-              ${badge}
-              <button type="button" class="btn ${isOpen ? "btn-secondary" : "btn-ghost"} btn-sm"
-                data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}"
-                title="${isOpen ? "Reset circuit" : "Simulate outage"}">${btnLabel}</button>
-            </div>
-          </div>`;
+            ${badge}
+          </div>
+          <div class="prov-branch-right">
+            <span class="prov-lat">${p50}</span>
+            <button type="button" class="trip-btn" data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}" title="${isOpen ? "Reset circuit" : "Simulate outage"}">${label}</button>
+          </div>
+        </div>`;
       })
       .join("");
 
@@ -412,16 +468,15 @@
         return `
           <tr>
             <td>
-              <div class="prov-name">${UI.escapeHTML(p.display_name || p.name)}</div>
-              <div class="prov-model-id">${UI.escapeHTML(p.model_id)} &middot; ${UI.escapeHTML(p.tier || p.type)}</div>
+              <div class="prov-friendly">${UI.escapeHTML(p.display_name || p.name)}</div>
+              <div class="prov-model-sub">${UI.escapeHTML(p.model_id)} &middot; ${UI.escapeHTML(p.tier || p.type)}</div>
             </td>
             <td>${badge}</td>
             <td class="mono">${UI.formatCount(p.calls || 0)}</td>
             <td class="mono">${latCell}</td>
             <td class="mono">${price}</td>
             <td>
-              <button type="button" class="btn ${isOpen ? "btn-secondary" : "btn-danger"} btn-sm"
-                data-op-prov="${UI.escapeHTML(p.name)}" data-op-act="${action}">
+              <button type="button" class="trip-btn" data-op-prov="${UI.escapeHTML(p.name)}" data-op-act="${action}">
                 ${isOpen ? "Reset circuit" : "Simulate outage"}
               </button>
             </td>
@@ -443,8 +498,8 @@
     }
     if (els.skippedGrid) {
       els.skippedGrid.innerHTML = skipList.length
-        ? skipList.map((name) => `<span class="byok-chip">${UI.escapeHTML(name)}</span>`).join("")
-        : `<span class="byok-chip">All provider slots active</span>`;
+        ? skipList.map((name) => `<span class="skip-tag">${UI.escapeHTML(name)}</span>`).join("")
+        : `<span class="skip-tag">All provider slots active</span>`;
     }
   }
 
@@ -493,7 +548,7 @@
     });
   }
 
-  // Cache threshold & purge
+  // Cache Threshold & Purge
   if (els.tauSlider) {
     els.tauSlider.addEventListener("input", () => {
       const val = parseFloat(els.tauSlider.value).toFixed(2);
@@ -505,8 +560,7 @@
   async function purgeCache() {
     const res = await fetch("/v1/cache", { method: "DELETE", headers: authHeaders() });
     if (res.ok) {
-      if (els.graphCachePill) els.graphCachePill.outerHTML = `<span class="status-badge" id="graphCachePill">Cleared</span>`;
-      els.graphCachePill = document.getElementById("graphCachePill");
+      if (els.graphCachePill) els.graphCachePill.textContent = "Cleared";
       UI.showToast("Cleared your session cache", "success");
     }
     await refreshStatus();
@@ -516,8 +570,7 @@
   // Prompt char counter & Enter-to-send
   function updateCharCounter() {
     if (!els.promptInput || !els.promptCharCounter) return;
-    const len = els.promptInput.value.length;
-    els.promptCharCounter.textContent = `${len} / 2,000`;
+    els.promptCharCounter.textContent = `${els.promptInput.value.length} / 2,000`;
   }
   if (els.promptInput) {
     updateCharCounter();
@@ -582,7 +635,7 @@
 
     els.sendChatBtn.disabled = true;
     els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", stream ? "Streaming" : "Routing");
-    els.chatOutput.innerHTML = UI.skeletonRowsHTML(3);
+    els.chatOutput.innerHTML = `<div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div>`;
     els.respTelemetryFoot.innerHTML = `<span>Sending request...</span>`;
 
     const t0 = performance.now();
@@ -594,7 +647,7 @@
           model,
           stream,
           messages: [
-            { role: "system", content: "You are a concise systems engineering assistant." },
+            { role: "system", content: "You are a sharp, concise systems engineering assistant." },
             { role: "user", content: prompt },
           ],
         }),
@@ -624,13 +677,17 @@
       }
 
       let meta = null;
-      let text = "";
+      const formatProseHTML = (raw) =>
+        UI.escapeHTML(raw || "")
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/`([^`]+)`/g, '<code class="mono-inline">$1</code>');
+
       if (!stream) {
         const data = await res.json();
-        text = data.choices?.[0]?.message?.content || "";
-        els.chatOutput.textContent = text;
+        els.chatOutput.innerHTML = formatProseHTML(data.choices?.[0]?.message?.content || "");
         meta = data.omniroute;
       } else {
+        let streamedText = "";
         els.chatOutput.textContent = "";
         const reader = res.body.getReader();
         const dec = new TextDecoder();
@@ -650,8 +707,8 @@
               const chunk = JSON.parse(payload);
               const delta = chunk.choices?.[0]?.delta?.content;
               if (delta) {
-                text += delta;
-                els.chatOutput.textContent += delta;
+                streamedText += delta;
+                els.chatOutput.innerHTML = formatProseHTML(streamedText);
               }
               if (chunk.omniroute) meta = chunk.omniroute;
             } catch {}
@@ -667,7 +724,7 @@
         <div class="inline-error-card">
           <strong>Request failed</strong>
           <p>${UI.escapeHTML(err.message)}</p>
-          <div><button type="button" class="btn btn-secondary btn-sm" id="retryChatBtn">Retry</button></div>
+          <div><button type="button" class="btn-subtle-xs" id="retryChatBtn">Retry</button></div>
         </div>`;
       const retry = document.getElementById("retryChatBtn");
       if (retry) retry.addEventListener("click", () => dispatchChat({ prompt, model, stream, cacheDir }));
@@ -702,33 +759,28 @@
       els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Upstream miss");
     }
 
-    if (els.graphCacheNode) els.graphCacheNode.classList.toggle("is-flash", isHit);
-    if (els.graphCachePill) {
-      const pillTone = isHit ? "hit" : "miss";
-      const pillText = isHit
-        ? `${cacheState === "SEMANTIC_HIT" ? `L2 cos ${Number(sim).toFixed(2)}` : "L1 exact"} · ${UI.formatMs(ms)}`
-        : `Miss → ${prov}`;
-      els.graphCachePill.outerHTML = `<span class="status-badge status-${pillTone === "hit" ? "success" : "neutral"}" id="graphCachePill">${UI.escapeHTML(pillText)}</span>`;
-      els.graphCachePill = document.getElementById("graphCachePill");
-    }
-
     const friendly = knownProviders.find((p) => p.name === prov)?.display_name || prov;
+    if (els.graphCacheNode) els.graphCacheNode.classList.toggle("flash-hit", isHit);
+    if (els.graphCachePill) {
+      els.graphCachePill.textContent =
+        cacheState === "SEMANTIC_HIT" && sim > 0
+          ? `L2 cos=${Number(sim).toFixed(2)} · ${UI.formatMs(ms)}`
+          : cacheState === "EXACT_HIT"
+            ? `L1 exact · ${UI.formatMs(ms)}`
+            : failovers > 0
+              ? `Failover → ${friendly}`
+              : `Miss → ${friendly}`;
+    }
     const costPart = isHit
       ? `cost $0.00 (saved ${UI.formatUSD(saved, { perRequest: true })})`
       : `cost ${UI.formatUSD(cost, { perRequest: true })}`;
-    const items = [
-      `${cacheState}`,
-      `${friendly}${mod ? ` (${mod})` : ""}`,
-      UI.formatMs(ms),
-      costPart,
-    ];
+    const items = [`${cacheState}`, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart];
     if (failovers > 0) items.push(`failovers: ${failovers}`);
     els.respTelemetryFoot.innerHTML = items.map((x) => `<span>${UI.escapeHTML(x)}</span>`).join("");
 
     latencySamples.push(Math.max(0.5, Number(ms)));
-    const totalTracked = latencySamples.length;
     const hitsCount = sessionEvents.filter((e) => e.cache === "EXACT_HIT" || e.cache === "SEMANTIC_HIT").length + (isHit ? 1 : 0);
-    cacheHitSamples.push(Math.round((hitsCount / Math.max(1, totalTracked)) * 100));
+    cacheHitSamples.push(Math.round((hitsCount / Math.max(1, latencySamples.length)) * 100));
     if (latencySamples.length > 20) {
       latencySamples.shift();
       cacheHitSamples.shift();
@@ -744,16 +796,16 @@
     });
   }
 
-  // Cache Hit Log Table (from real session events)
+  // Cache Hit Log Table
   function renderCacheHitLog() {
     if (!els.cacheHitLog) return;
     const chatEvents = sessionEvents.filter((e) => e.route === "/v1/chat/completions" && e.status < 400);
     if (!chatEvents.length) {
       els.cacheHitLog.innerHTML = `
-        <div class="empty-state-card">
+        <div class="compare-empty-card">
           <h4>No cache requests recorded yet</h4>
           <p>Run a seed question followed by a paraphrase to see L2 cosine matching in action.</p>
-          <button type="button" class="btn btn-primary btn-sm" id="cacheRunParaphraseBtn">Run paraphrase demo</button>
+          <button type="button" class="btn-vermilion" id="cacheRunParaphraseBtn">Run paraphrase demo</button>
         </div>`;
       const btn = document.getElementById("cacheRunParaphraseBtn");
       if (btn) btn.addEventListener("click", runParaphraseDemoFromCache);
@@ -785,7 +837,7 @@
                 return `
                   <tr>
                     <td>${UI.escapeHTML(ev.prompt || "—")}</td>
-                    <td class="text-muted">${UI.escapeHTML(matched)}</td>
+                    <td style="color:var(--ink-2);">${UI.escapeHTML(matched)}</td>
                     <td class="mono">${simStr}</td>
                     <td class="mono">${UI.formatMs(ev.latency_ms)}</td>
                     <td>${badge}</td>
@@ -817,7 +869,7 @@
     els.runArenaBtn.disabled = true;
     if (els.compareEmptyState) els.compareEmptyState.classList.add("hidden");
     if (els.compareResultsWrap) els.compareResultsWrap.classList.remove("hidden");
-    els.compareTableBody.innerHTML = `<tr><td colspan="5">${UI.skeletonRowsHTML(3)}</td></tr>`;
+    els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
     els.arenaCards.innerHTML = "";
 
     try {
@@ -859,8 +911,8 @@
           return `
             <tr>
               <td>
-                <div class="prov-name">${UI.escapeHTML(friendly)} ${status}</div>
-                <div class="prov-model-id">${UI.escapeHTML(r.model || "")}</div>
+                <div class="prov-friendly">${UI.escapeHTML(friendly)} ${status}</div>
+                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}</div>
               </td>
               <td class="mono">${r.error ? "—" : UI.formatMs(r.latency_ms)}</td>
               <td class="mono">${UI.formatMs(r.latency_ms)}</td>
@@ -873,15 +925,17 @@
       els.arenaCards.innerHTML = results
         .map((r, idx) => {
           const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
+          const isFastest = winner && winner.provider === r.provider;
           const body = r.error ? `Error: ${r.error}` : r.response?.Text || "";
           return `
-            <details class="compare-output-card" ${idx < 2 ? "open" : ""}>
-              <summary>
-                <span>${UI.escapeHTML(friendly)} <span class="text-muted mono" style="font-weight:400;">${UI.escapeHTML(r.model || "")}</span></span>
-                <span class="mono">${UI.formatMs(r.latency_ms)}</span>
-              </summary>
-              <div class="compare-output-body">${UI.escapeHTML(body)}</div>
-            </details>`;
+          <details class="arena-out-card" ${idx < 2 ? "open" : ""}>
+            <summary class="arena-out-head">
+              <strong>${UI.escapeHTML(friendly)}</strong>
+              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${r.error ? "Err" : isFastest ? "Fastest · " + UI.formatMs(r.latency_ms) : UI.formatMs(r.latency_ms)}</span>
+            </summary>
+            <div class="arena-out-body">${UI.escapeHTML(body)}</div>
+            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${UI.formatUSD(r.cost || 0, { perRequest: true })}</div>
+          </details>`;
         })
         .join("");
 
@@ -893,7 +947,7 @@
           <div class="inline-error-card">
             <strong>Comparison failed</strong>
             <p>${UI.escapeHTML(err.message)}</p>
-            <div><button type="button" class="btn btn-secondary btn-sm" id="retryCompareBtn">Retry</button></div>
+            <div><button type="button" class="btn-subtle-xs" id="retryCompareBtn">Retry</button></div>
           </div>
         </td></tr>`;
       const retry = document.getElementById("retryCompareBtn");
@@ -911,9 +965,7 @@
       runCompare();
     });
   }
-  if (els.emptyCompareBtn) {
-    els.emptyCompareBtn.addEventListener("click", () => runCompare());
-  }
+  if (els.emptyCompareBtn) els.emptyCompareBtn.addEventListener("click", () => runCompare());
 
   function renderSparkline() {
     if (!els.sparklineBox || !els.telemetrySparkline) return;
@@ -923,8 +975,8 @@
     }
     els.sparklineBox.classList.remove("hidden");
     const w = 420;
-    const h = 80;
-    const pad = 8;
+    const h = 74;
+    const pad = 6;
     const makePath = (vals, maxVal) => {
       const step = vals.length > 1 ? (w - pad * 2) / (vals.length - 1) : 0;
       return vals
@@ -935,11 +987,11 @@
         })
         .join(" ");
     };
-    const maxLat = Math.max(100, ...latencySamples);
+    const maxLat = Math.max(120, ...latencySamples);
     els.telemetrySparkline.innerHTML = `
-      <line x1="0" y1="${h - pad}" x2="${w}" y2="${h - pad}" stroke="currentColor" stroke-opacity="0.12" stroke-width="1"/>
-      <path d="${makePath(latencySamples, maxLat)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="${makePath(cacheHitSamples, 100)}" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="0" y1="${h - pad}" x2="${w}" y2="${h - pad}" stroke="currentColor" stroke-opacity="0.1" stroke-width="1"/>
+      <path d="${makePath(latencySamples, maxLat)}" fill="none" stroke="#E85325" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${makePath(cacheHitSamples, 100)}" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     `;
   }
 
@@ -971,70 +1023,89 @@
     if (els.firstRunCard) els.firstRunCard.classList.add("hidden");
   }
 
-  async function runGuidedDemo() {
+  async function runGuidedDemo(fromHero = false) {
     if (guidedDemoRunning) return;
     guidedDemoRunning = true;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const beat = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
+
     openGuidedDemoCard();
     els.startGuidedDemoBtn.disabled = true;
-    els.startGuidedDemoBtn.textContent = "Running...";
+    els.startGuidedDemoBtn.textContent = "Running demo...";
     els.demoSummaryWrap.classList.add("hidden");
 
     try {
-      // Step 1: Question -> upstream miss
+      if (fromHero) {
+        await beat(320);
+      }
+
       switchTab("playground");
       clearHighlights();
       els.playgroundStudioPane?.classList.add("demo-highlight");
-      setDemoStepState(1, "is-active", "Sending question upstream...");
+      setDemoStepState(1, "is-active", "Streaming initial question...");
+      await beat(180);
+
       const r1 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
         model: "auto",
-        stream: false,
+        stream: true,
         cacheDir: "refresh",
       });
       if (!r1) throw new Error("Step 1 failed");
       setDemoStepState(1, "is-done", `${r1.friendly} · ${UI.formatMs(r1.ms)} · ${UI.formatUSD(r1.cost, { perRequest: true })}`);
+      await beat(620);
 
-      // Brief pause so async Cache.Store completes cleanly
-      await new Promise((r) => setTimeout(r, 90));
-
-      // Step 2: Paraphrase -> L2 semantic hit
       clearHighlights();
       els.graphCacheNode?.classList.add("demo-highlight");
-      setDemoStepState(2, "is-active", "Testing paraphrased query...");
+      setDemoStepState(2, "is-active", "Recalling paraphrased query...");
+      await beat(180);
+
       const r2 = await dispatchChat({
         prompt: "Which HTTP code is returned when rate limiting / too many requests?",
         model: "auto",
-        stream: false,
+        stream: true,
         cacheDir: "",
       });
       if (!r2) throw new Error("Step 2 failed");
       setDemoStepState(2, "is-done", `cos ${Number(r2.sim || 1).toFixed(2)} · ${UI.formatMs(r2.ms)} · saved ${UI.formatUSD(r2.saved, { perRequest: true })}`);
+      await beat(640);
 
-      // Step 3: Trip primary -> failover
       clearHighlights();
       els.playgroundGraphPane?.classList.add("demo-highlight");
-      setDemoStepState(3, "is-active", `Tripping ${r1.friendly} & rerouting...`);
+      setDemoStepState(3, "is-active", `Opening circuit on ${r1.friendly}...`);
       await toggleCircuit(r1.prov, "trip");
+      await beat(560);
+
+      setDemoStepState(3, "is-active", "Re-sending query past Open primary...");
       const r3 = await dispatchChat({
-        prompt: "What is the time complexity of binary search?",
+        prompt: "What HTTP status code means Too Many Requests?",
         model: "auto",
-        stream: false,
+        stream: true,
         cacheDir: "bypass",
       });
-      await toggleCircuit(r1.prov, "reset");
-      if (!r3) throw new Error("Step 3 failed");
-      setDemoStepState(3, "is-done", `Rerouted to ${r3.friendly} · ${UI.formatMs(r3.ms)}`);
+      if (!r3) {
+        await toggleCircuit(r1.prov, "reset");
+        throw new Error("Step 3 failed");
+      }
+      setDemoStepState(3, "is-done", `${r1.friendly} Open → ${r3.friendly} · ${UI.formatMs(r3.ms)}`);
+      await beat(700);
 
-      // Step 4: Compare all active providers
+      setDemoStepState(3, "is-done", `Recovered ${r1.friendly} · relayed via ${r3.friendly}`);
+      await toggleCircuit(r1.prov, "reset");
+      await beat(260);
+
       switchTab("compare");
       clearHighlights();
       setDemoStepState(4, "is-active", "Racing all active providers...");
+      await beat(220);
+
       const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.");
       if (!r4) throw new Error("Step 4 failed");
       const winName = r4.winner
         ? (knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider)
         : "Complete";
       setDemoStepState(4, "is-done", `Fastest: ${winName} (${UI.formatMs(r4.winner?.latency_ms)})`);
+      await beat(420);
 
       clearHighlights();
       els.demoSummaryGrid.innerHTML = [
@@ -1056,7 +1127,7 @@
     }
   }
 
-  if (els.startGuidedDemoBtn) els.startGuidedDemoBtn.addEventListener("click", runGuidedDemo);
+  if (els.startGuidedDemoBtn) els.startGuidedDemoBtn.addEventListener("click", () => runGuidedDemo(false));
   if (els.skipGuidedDemoBtn) els.skipGuidedDemoBtn.addEventListener("click", dismissGuidedDemo);
   if (els.tryOwnPromptBtn) {
     els.tryOwnPromptBtn.addEventListener("click", () => {
@@ -1068,13 +1139,13 @@
   if (els.replayDemoBtn) {
     els.replayDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
-      runGuidedDemo();
+      runGuidedDemo(false);
     });
   }
   if (els.heroRunDemoBtn) {
     els.heroRunDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
-      runGuidedDemo();
+      runGuidedDemo(true);
     });
   }
 
@@ -1082,7 +1153,74 @@
     openGuidedDemoCard();
   }
 
-  // Connect & Landing Snippets
+  // Dual-view cache bento tile (Pipeline <-> Angular-Wedge Vector Space, from origin/main)
+  function initCachePipelineViz() {
+    const card = document.getElementById("bentoCacheCard");
+    const tabs = document.querySelectorAll(".tile-tab[data-cache-view]");
+    const slidePipeline = document.getElementById("cacheSlidePipeline");
+    const slideVector = document.getElementById("cacheSlideVector");
+    const stages = document.querySelectorAll("#bentoCacheStages .c-stage");
+    const rows = document.querySelectorAll("#bentoCacheRows .ctrace-row");
+    if (!stages.length || !rows.length) return;
+
+    let paused = false;
+    function setView(view) {
+      tabs.forEach((t) => {
+        const on = t.getAttribute("data-cache-view") === view;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      if (slidePipeline && slideVector) {
+        slidePipeline.classList.toggle("active", view === "pipeline");
+        slideVector.classList.toggle("active", view === "vector");
+      }
+    }
+
+    tabs.forEach((t) => t.addEventListener("click", () => setView(t.getAttribute("data-cache-view"))));
+    if (card) {
+      card.addEventListener("mouseenter", () => { paused = true; });
+      card.addEventListener("mouseleave", () => { paused = false; });
+    }
+
+    const stageOrder = ["l2", "l1", "miss"];
+    let turnTick = 0;
+
+    function highlightStage(mode) {
+      rows.forEach((r) => r.classList.toggle("is-selected", r.getAttribute("data-stage-pick") === mode));
+      stages.forEach((s) => {
+        const key = s.getAttribute("data-stage");
+        s.classList.remove("is-hit", "is-miss", "is-skipped");
+        if (mode === "l1") {
+          if (key === "l1") s.classList.add("is-hit");
+          else s.classList.add("is-skipped");
+        } else if (mode === "l2") {
+          if (key === "l2") s.classList.add("is-hit");
+          else if (key === "miss") s.classList.add("is-skipped");
+        } else {
+          if (key === "miss") s.classList.add("is-miss");
+        }
+      });
+    }
+
+    rows.forEach((row) => {
+      row.addEventListener("click", () => highlightStage(row.getAttribute("data-stage-pick")));
+      row.addEventListener("mouseenter", () => highlightStage(row.getAttribute("data-stage-pick")));
+    });
+    highlightStage("l2");
+
+    setInterval(() => {
+      if (paused) return;
+      turnTick++;
+      if (turnTick % 2 === 1) {
+        setView("vector");
+      } else {
+        setView("pipeline");
+        highlightStage(stageOrder[(turnTick / 2) % stageOrder.length]);
+      }
+    }, 4500);
+  }
+
+  // Connect Snippets
   function buildSnippets() {
     const k = (els.apiKeyInput ? els.apiKeyInput.value.trim() : "") || "omniroute-local";
     return {
@@ -1128,7 +1266,7 @@ for await (const chunk of stream) {
   -H "X-OmniRoute-Tenant: demo-workspace" \\
   -d '{
     "model": "auto",
-    "messages": [{"role": "user", "content": "What HTTP status code means Too Many Requests?"}]
+    "messages": [{"role": "user", "content": "HTTP 429 meaning?"}]
   }'`,
       cursor: `OpenAI Base URL : ${v1Base}
 API Key         : ${k}
@@ -1145,66 +1283,54 @@ GET ${v1Base}/models`,
     activeLang = lang;
     const code = buildSnippets()[lang];
     if (els.codeBlock) els.codeBlock.textContent = code;
+    if (els.landingCodeBlock) els.landingCodeBlock.textContent = code;
     if (els.codeTabs) {
       els.codeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
-        const on = b.getAttribute("data-lang") === lang;
-        b.classList.toggle("active", on);
-        b.setAttribute("aria-selected", on ? "true" : "false");
+        const isActive = b.getAttribute("data-lang") === lang;
+        b.classList.toggle("active", isActive);
+        b.setAttribute("aria-selected", isActive ? "true" : "false");
       });
     }
-    const landingCodeBlock = document.getElementById("landingCodeBlock");
-    if (landingCodeBlock) landingCodeBlock.textContent = code;
-    const landingTabs = document.getElementById("landingCodeTabs");
-    if (landingTabs) {
-      landingTabs.querySelectorAll("[data-landing-lang]").forEach((b) => {
-        const on = b.getAttribute("data-landing-lang") === lang;
-        b.classList.toggle("active", on);
-        b.setAttribute("aria-selected", on ? "true" : "false");
+    if (els.landingCodeTabs) {
+      els.landingCodeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
+        const isActive = b.getAttribute("data-landing-lang") === lang;
+        b.classList.toggle("active", isActive);
+        b.setAttribute("aria-selected", isActive ? "true" : "false");
       });
     }
   }
-
+  function bindCopyButton(btn, getText) {
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      const ok = await UI.copyText(getText());
+      btn.textContent = ok ? "Copied \u2713" : "Copy";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+    });
+  }
   if (els.codeTabs) {
     els.codeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
       b.addEventListener("click", () => renderSnippet(b.getAttribute("data-lang")));
     });
   }
-  const landingTabsEl = document.getElementById("landingCodeTabs");
-  if (landingTabsEl) {
-    landingTabsEl.querySelectorAll("[data-landing-lang]").forEach((b) => {
+  if (els.landingCodeTabs) {
+    els.landingCodeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
       b.addEventListener("click", () => renderSnippet(b.getAttribute("data-landing-lang")));
     });
   }
-
-  if (els.copyCodeBtn) {
-    els.copyCodeBtn.addEventListener("click", async () => {
-      const ok = await UI.copyText(els.codeBlock.textContent);
-      els.copyCodeBtn.textContent = ok ? "Copied" : "Copy";
-      setTimeout(() => { els.copyCodeBtn.textContent = "Copy"; }, 1400);
-    });
-  }
-  const landingCopyCodeBtn = document.getElementById("landingCopyCodeBtn");
-  if (landingCopyCodeBtn) {
-    landingCopyCodeBtn.addEventListener("click", async () => {
-      const text = document.getElementById("landingCodeBlock")?.textContent || "";
-      const ok = await UI.copyText(text);
-      landingCopyCodeBtn.textContent = ok ? "Copied" : "Copy";
-      setTimeout(() => { landingCopyCodeBtn.textContent = "Copy"; }, 1400);
-    });
-  }
+  bindCopyButton(els.copyCodeBtn, () => (els.codeBlock ? els.codeBlock.textContent : ""));
+  bindCopyButton(els.landingCopyCodeBtn, () => (els.landingCodeBlock ? els.landingCodeBlock.textContent : ""));
   if (els.copyBaseUrlBtn) {
     els.copyBaseUrlBtn.addEventListener("click", async () => {
       const ok = await UI.copyText(v1Base);
-      els.copyBaseUrlBtn.textContent = ok ? "Copied" : "Copy";
+      els.copyBaseUrlBtn.textContent = ok ? "Copied ✓" : "Copy";
       setTimeout(() => { els.copyBaseUrlBtn.textContent = "Copy"; }, 1400);
     });
   }
-
   if (els.testConnectionBtn) {
     els.testConnectionBtn.addEventListener("click", async () => {
       els.testConnectionBtn.disabled = true;
       els.connectTestResult.classList.remove("hidden");
-      els.connectTestResult.innerHTML = `<div class="skeleton skeleton-line w-60"></div>`;
+      els.connectTestResult.innerHTML = `<div class="skeleton w-60"></div>`;
       const t0 = performance.now();
       try {
         const [hRes, mRes] = await Promise.all([
@@ -1240,8 +1366,9 @@ GET ${v1Base}/models`,
     const cmds = [
       {
         group: "Demo",
+        icon: "⚡",
         label: "Run 30-second interactive demo",
-        sub: "4 real requests: miss, semantic hit, failover, compare",
+        sub: "4 live requests: miss, semantic hit, failover, compare",
         hint: "Demo",
         run: () => {
           document.getElementById("console")?.scrollIntoView({ behavior: "smooth" });
@@ -1250,6 +1377,7 @@ GET ${v1Base}/models`,
       },
       {
         group: "Demo",
+        icon: "⇄",
         label: "Compare all active providers",
         sub: "POST /v1/compare concurrent fan-out",
         hint: "2",
@@ -1260,54 +1388,45 @@ GET ${v1Base}/models`,
       },
       {
         group: "Demo",
+        icon: "✕",
         label: "Clear my session cache",
-        sub: "DELETE /v1/cache (scoped to your session)",
+        sub: "DELETE /v1/cache (isolated to your session)",
         hint: "Clear",
         run: purgeCache,
       },
       {
-        group: "Navigation",
+        group: "Workspace",
+        icon: "⊞",
         label: "Playground",
-        sub: "Route graph and live prompt testing",
+        sub: "Live routing graph and prompt studio",
         hint: "1",
         run: () => switchTab("playground"),
       },
       {
-        group: "Navigation",
-        label: "Compare",
-        sub: "Side-by-side provider race",
-        hint: "2",
-        run: () => switchTab("compare"),
-      },
-      {
-        group: "Navigation",
-        label: "Cache",
-        sub: "L1/L2 hit rate, threshold, and log",
+        group: "Workspace",
+        icon: "◈",
+        label: "Cache analytics",
+        sub: "Hit rate, cosine threshold, and intercept log",
         hint: "3",
         run: () => switchTab("cache"),
       },
       {
-        group: "Navigation",
-        label: "Providers",
-        sub: "Circuits, p50/p95 latencies, and outage simulation",
+        group: "Workspace",
+        icon: "⎇",
+        label: "Providers & circuits",
+        sub: "p50/p95 latencies, $/1M tokens, and BYOK slots",
         hint: "4",
         run: () => switchTab("providers"),
       },
       {
-        group: "Navigation",
-        label: "Connect",
-        sub: "SDK snippets and connection test",
-        hint: "5",
-        run: () => switchTab("connect"),
-      },
-      {
-        group: "Appearance",
-        label: "Toggle light / dark theme",
-        sub: "Switch UI theme",
+        group: "Workspace",
+        icon: "◐",
+        label: "Toggle theme: Obsidian / Archival Daylight",
+        sub: "Switch dark console and warm archival paper modes",
         hint: "Theme",
         run: () => {
           const cur = document.documentElement.getAttribute("data-theme");
-          UI.applyTheme(cur === "light" ? "dark" : "light", true);
+          UI.applyTheme(cur === "daylight" ? "obsidian" : "daylight", true);
         },
       },
     ];
@@ -1316,6 +1435,7 @@ GET ${v1Base}/models`,
       const isOpen = p.state === "OPEN";
       cmds.push({
         group: "Session circuits",
+        icon: isOpen ? "↺" : "⊘",
         label: `${isOpen ? "Reset" : "Simulate outage"}: ${p.display_name || p.name}`,
         sub: `${p.model_id} · ${isOpen ? "Open" : "Closed"}`,
         hint: isOpen ? "Reset" : "Trip",
@@ -1333,7 +1453,6 @@ GET ${v1Base}/models`,
     renderCmdK("");
     setTimeout(() => els.cmdkInput.focus(), 10);
   }
-
   function closeCmdK() {
     if (els.cmdkModal) els.cmdkModal.classList.add("hidden");
   }
@@ -1343,14 +1462,14 @@ GET ${v1Base}/models`,
     filteredCmds = buildCommands().filter(
       (c) =>
         c.label.toLowerCase().includes(needle) ||
-        c.sub.toLowerCase().includes(needle) ||
-        c.group.toLowerCase().includes(needle)
+        (c.sub || "").toLowerCase().includes(needle) ||
+        (c.group || "").toLowerCase().includes(needle)
     );
     if (cmdIndex >= filteredCmds.length) cmdIndex = 0;
     if (els.cmdkCountLabel) els.cmdkCountLabel.textContent = `${filteredCmds.length} actions`;
 
     if (!filteredCmds.length) {
-      els.cmdkList.innerHTML = `<div class="text-muted" style="padding:16px;text-align:center;">No matching actions.</div>`;
+      els.cmdkList.innerHTML = `<div class="empty-msg" style="padding:18px;text-align:center">No matching commands.</div>`;
       return;
     }
 
@@ -1363,14 +1482,19 @@ GET ${v1Base}/models`,
       }
       html += `
         <button type="button" class="cmdk-item ${i === cmdIndex ? "selected" : ""}" data-cmd-idx="${i}">
-          <div>
-            <span class="cmdk-item-title">${UI.escapeHTML(c.label)}</span>
-            <span class="cmdk-item-sub">${UI.escapeHTML(c.sub)}</span>
+          <div class="cmdk-item-left">
+            <span class="cmdk-ico">${UI.escapeHTML(c.icon || "›")}</span>
+            <div class="cmdk-item-text">
+              <span class="cmdk-item-title">${UI.escapeHTML(c.label)}</span>
+              <span class="cmdk-item-sub">${UI.escapeHTML(c.sub || "")}</span>
+            </div>
           </div>
-          <kbd class="kbd">${UI.escapeHTML(c.hint)}</kbd>
+          <kbd class="kbd-sculpt">${UI.escapeHTML(c.hint)}</kbd>
         </button>`;
     });
     els.cmdkList.innerHTML = html;
+    const activeItem = els.cmdkList.querySelector(".cmdk-item.selected");
+    if (activeItem) activeItem.scrollIntoView({ block: "nearest" });
 
     els.cmdkList.querySelectorAll("[data-cmd-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1410,11 +1534,10 @@ GET ${v1Base}/models`,
       if (e.target === els.cmdkModal) closeCmdK();
     });
   }
-  [els.appCmdKBtn, els.sidebarCmdK].forEach((btn) => {
+  [els.heroCmdTrigger, els.appCmdKBtn, els.sidebarCmdK].forEach((btn) => {
     if (btn) btn.addEventListener("click", openCmdK);
   });
 
-  // Global keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
@@ -1441,7 +1564,56 @@ GET ${v1Base}/models`,
     if (e.key === "5") switchTab("connect");
   });
 
-  // Cold-start ping & public stats
+  // Bespoke Machined SVG Pointer (Desktop Fine-Pointer Only, from origin/main)
+  function initCustomCursor() {
+    const finePointer = window.matchMedia("(pointer: fine)").matches;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ptr = document.getElementById("omniPointer");
+    const hud = document.getElementById("omniPointerHud");
+    if (!finePointer || reducedMotion || !ptr) return;
+
+    document.body.classList.add("has-custom-cursor");
+
+    function setState(mode, text = "") {
+      ptr.classList.remove("state-pointer", "state-labeled", "state-crosshair", "state-text");
+      if (mode) ptr.classList.add(`state-${mode}`);
+      if (hud) hud.textContent = text;
+    }
+
+    function detectContext(target) {
+      if (!target || !target.closest) return setState("");
+      if (target.closest("input[type='text'], input[type='password'], textarea")) return setState("text");
+      if (target.closest("#heroCmdTrigger, #appCmdKBtn, #sidebarCmdK")) return setState("labeled", isMac ? "⌘K" : "CTRL K");
+      if (target.closest(".trip-btn")) {
+        const txt = (target.closest(".trip-btn").textContent || "TRIP").trim().toUpperCase();
+        return setState("labeled", txt.includes("RESET") ? "RESET" : "TRIP");
+      }
+      if (target.closest("#heroCliCopy, #copyCodeBtn, #landingCopyCodeBtn, #copyBaseUrlBtn")) return setState("labeled", "COPY");
+      if (target.closest("#sendChatBtn, #runArenaBtn, #startGuidedDemoBtn")) return setState("labeled", "RUN");
+      if (target.closest("a, button, select, label, .exp-pill, .cmdk-item, .snav-item, .ctrace-row, input[type='range'], input[type='checkbox']")) {
+        return setState("pointer");
+      }
+      if (target.closest(".tilted-glass-window, .vector-proj-stage, .logs-drawer-body, .sdk-pre")) {
+        return setState("crosshair");
+      }
+      setState("");
+    }
+
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        ptr.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+        ptr.classList.add("is-visible");
+        detectContext(e.target);
+      },
+      { passive: true }
+    );
+    window.addEventListener("pointerdown", () => ptr.classList.add("is-pressed"));
+    window.addEventListener("pointerup", () => ptr.classList.remove("is-pressed"));
+    document.addEventListener("mouseleave", () => ptr.classList.remove("is-visible"));
+  }
+
+  // Cold-start health check & public proof strip
   async function checkHealthAndColdStart() {
     const banner = document.getElementById("coldStartBanner");
     const gates = [els.sendChatBtn, els.runArenaBtn, els.startGuidedDemoBtn, els.emptyCompareBtn].filter(Boolean);
@@ -1457,7 +1629,6 @@ GET ${v1Base}/models`,
       const res = await fetch("/healthz", { cache: "no-store" });
       settled = true;
       clearTimeout(slowTimer);
-      serverHealthy = res.ok;
       if (banner) banner.classList.add("hidden");
       gates.forEach((b) => { b.disabled = false; });
     } catch {
@@ -1467,13 +1638,26 @@ GET ${v1Base}/models`,
     }
   }
 
+  function applyGitHubStars(stars) {
+    const badge = document.getElementById("githubStarBadge");
+    if (!badge || typeof stars !== "number" || stars <= 0) return;
+    badge.textContent = `★ ${UI.formatCount(stars)}`;
+    badge.classList.remove("hidden");
+  }
+
   async function refreshPublicStats() {
     const strip = document.getElementById("publicProofStrip");
-    if (!strip) return;
     try {
       const res = await fetch("/api/stats/public", { cache: "no-store" });
-      if (!res.ok) { strip.classList.add("hidden"); return; }
+      if (!res.ok) {
+        if (strip) strip.classList.add("hidden");
+        return;
+      }
       const d = await res.json();
+      if (d && typeof d.github_stars === "number") {
+        applyGitHubStars(d.github_stars);
+      }
+      if (!strip) return;
       if (!d || !d.requests_served) {
         strip.classList.add("hidden");
         return;
@@ -1483,36 +1667,18 @@ GET ${v1Base}/models`,
       document.getElementById("pubFailovers").textContent = UI.formatCount(d.failovers_handled || 0);
       strip.classList.remove("hidden");
     } catch {
-      strip.classList.add("hidden");
+      if (strip) strip.classList.add("hidden");
     }
   }
 
-  async function fetchGitHubStars() {
-    const badge = document.getElementById("githubStarBadge");
-    if (!badge) return;
-    try {
-      const cached = localStorage.getItem("omniroute_gh_stars");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Date.now() - parsed.ts < 3600 * 1000 && typeof parsed.stars === "number") {
-          badge.textContent = UI.formatCount(parsed.stars);
-          badge.classList.remove("hidden");
-          return;
-        }
-      }
-      const res = await fetch("https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway");
-      if (!res.ok) return;
-      const data = await res.json();
-      if (typeof data.stargazers_count === "number") {
-        localStorage.setItem("omniroute_gh_stars", JSON.stringify({ stars: data.stargazers_count, ts: Date.now() }));
-        badge.textContent = UI.formatCount(data.stargazers_count);
-        badge.classList.remove("hidden");
-      }
-    } catch {}
+  function fetchGitHubStars() {
+    // Served via /api/stats/public with server-side caching to avoid browser GitHub 403 rate limits.
   }
 
   // Boot
   renderSnippet("python");
+  initCachePipelineViz();
+  initCustomCursor();
   checkHealthAndColdStart();
   refreshPublicStats();
   fetchGitHubStars();
