@@ -1638,11 +1638,16 @@ GET ${v1Base}/models`,
     }
   }
 
+  let ghStarRetryDone = false;
+
   function applyGitHubStars(stars) {
     const badge = document.getElementById("githubStarBadge");
     if (!badge || typeof stars !== "number" || stars <= 0) return;
     badge.textContent = `★ ${UI.formatCount(stars)}`;
     badge.classList.remove("hidden");
+    try {
+      localStorage.setItem("omniroute_gh_stars", JSON.stringify({ stars, ts: Date.now() }));
+    } catch {}
   }
 
   async function refreshPublicStats() {
@@ -1654,8 +1659,11 @@ GET ${v1Base}/models`,
         return;
       }
       const d = await res.json();
-      if (d && typeof d.github_stars === "number") {
+      if (d && typeof d.github_stars === "number" && d.github_stars > 0) {
         applyGitHubStars(d.github_stars);
+      } else if (!ghStarRetryDone) {
+        ghStarRetryDone = true;
+        setTimeout(refreshPublicStats, 1800);
       }
       if (!strip) return;
       if (!d || !d.requests_served) {
@@ -1672,7 +1680,15 @@ GET ${v1Base}/models`,
   }
 
   function fetchGitHubStars() {
-    // Served via /api/stats/public with server-side caching to avoid browser GitHub 403 rate limits.
+    try {
+      const cached = localStorage.getItem("omniroute_gh_stars");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Date.now() - parsed.ts < 30 * 60 * 1000 && typeof parsed.stars === "number" && parsed.stars > 0) {
+          applyGitHubStars(parsed.stars);
+        }
+      }
+    } catch {}
   }
 
   // Boot

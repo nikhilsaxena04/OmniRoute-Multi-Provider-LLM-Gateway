@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -155,44 +158,74 @@ type PublicStatsHandler struct {
 	ghFetching bool
 }
 
+var ghStargazerCountRe = regexp.MustCompile(`"stargazerCount"\s*:\s*(\d+)`)
+
+func fetchLiveGitHubStars(ctx context.Context) int {
+	const apiURL = "https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway"
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil); err == nil {
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", "OmniRoute-Gateway/1.0")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				var payload struct {
+					Stars int `json:"stargazers_count"`
+				}
+				if json.NewDecoder(resp.Body).Decode(&payload) == nil && payload.Stars > 0 {
+					return payload.Stars
+				}
+			}
+		}
+	}
+
+	// Fallback to repo HTML if unauthenticated REST API hits shared-IP 403 limits (e.g., Render).
+	const pageURL = "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway"
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil); err == nil {
+		req.Header.Set("User-Agent", "OmniRoute-Gateway/1.0")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+				if m := ghStargazerCountRe.FindSubmatch(body); len(m) == 2 {
+					if n, err := strconv.Atoi(string(m[1])); err == nil && n > 0 {
+						return n
+					}
+				}
+			}
+		}
+	}
+	return 0
+}
+
+func (h *PublicStatsHandler) refreshGitHubStars(timeout time.Duration) int {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	stars := fetchLiveGitHubStars(ctx)
+	h.ghMu.Lock()
+	if stars > 0 {
+		h.ghStars = stars
+	}
+	h.ghChecked = time.Now()
+	h.ghFetching = false
+	out := h.ghStars
+	h.ghMu.Unlock()
+	return out
+}
+
 func (h *PublicStatsHandler) cachedGitHubStars() int {
 	h.ghMu.Lock()
 	stars := h.ghStars
-	stale := h.ghChecked.IsZero() || time.Since(h.ghChecked) > 30*time.Minute
+	firstBoot := h.ghChecked.IsZero()
+	stale := firstBoot || time.Since(h.ghChecked) > 5*time.Minute
 	fetching := h.ghFetching
+	if firstBoot && !fetching {
+		h.ghFetching = true
+		h.ghMu.Unlock()
+		return h.refreshGitHubStars(1200 * time.Millisecond)
+	}
 	if stale && !fetching {
 		h.ghFetching = true
-		go func() {
-			defer func() {
-				h.ghMu.Lock()
-				h.ghChecked = time.Now()
-				h.ghFetching = false
-				h.ghMu.Unlock()
-			}()
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway", nil)
-			if err != nil {
-				return
-			}
-			req.Header.Set("Accept", "application/vnd.github+json")
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				return
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				return
-			}
-			var payload struct {
-				Stars int `json:"stargazers_count"`
-			}
-			if json.NewDecoder(resp.Body).Decode(&payload) == nil && payload.Stars > 0 {
-				h.ghMu.Lock()
-				h.ghStars = payload.Stars
-				h.ghMu.Unlock()
-			}
-		}()
+		go h.refreshGitHubStars(2500 * time.Millisecond)
 	}
 	h.ghMu.Unlock()
 	return stars
