@@ -1156,6 +1156,8 @@ kbd {
   background: var(--red-soft);
   color: var(--red);
   border: 1px solid var(--red-border);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pill-closed {
@@ -1166,6 +1168,8 @@ kbd {
   background: var(--green-soft);
   color: var(--green-text);
   border: 1px solid var(--green-border);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Interactive Dual-View Cache Tile (Pipeline <-> Clean 2D Vector Projection) */
@@ -2364,7 +2368,7 @@ kbd {
 
 .arena-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 12px;
 }
 
@@ -2374,6 +2378,7 @@ kbd {
   background: var(--surface-2);
   display: flex;
   flex-direction: column;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -2383,8 +2388,21 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   font-family: "JetBrains Mono", monospace;
   font-size: 11.5px;
+}
+
+.arena-out-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arena-out-head>span {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .arena-out-body {
