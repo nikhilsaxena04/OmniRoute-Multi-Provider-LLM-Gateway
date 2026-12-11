@@ -1022,9 +1022,22 @@
           <span class="arch-box">Active providers</span>
         </div>
 
-        <p class="arch-note">
-          <strong>How the local 384-dim embedder works:</strong> When no external embedding key is set, OmniRoute runs an in-process 384-dimensional feature-hashing vectorizer (stopword filtering, suffix stemming, domain concepts, word bigrams, and character 4-grams projected onto an L2-normalized vector) in under 0.3 ms. When an OpenAI or Gemini provider key is configured with <code class="mono-inline">embedding.provider: auto</code>, it automatically upgrades to dense neural embeddings.
-        </p>
+        <div class="embedder-grid">
+          <div class="embedder-card">
+            <div class="embedder-card-head">
+              <strong>Built-in local embedder <span class="mono-dim">local-semantic-384</span></strong>
+              <span class="arch-live-tag">&lt;0.3 ms &middot; Zero keys</span>
+            </div>
+            <p>Runs inside the Go binary with zero external servers. Encodes each prompt into 384 dimensions from stems, word pairs, and character chunks so paraphrases match locally.</p>
+          </div>
+          <div class="embedder-card">
+            <div class="embedder-card-head">
+              <strong>Automatic neural upgrade <span class="mono-dim">OpenAI / Gemini</span></strong>
+              <span class="skip-tag">Auto on BYOK</span>
+            </div>
+            <p>Add an OpenAI or Gemini key with <code class="mono-inline">embedding.provider: auto</code> and OmniRoute upgrades L2 recall to dense neural embeddings.</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
