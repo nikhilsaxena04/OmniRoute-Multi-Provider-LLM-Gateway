@@ -2,16 +2,16 @@
 
 # OmniRoute
 
-**A single-binary LLM gateway in Go: OpenAI-compatible API, automatic failover, and a two-tier semantic cache.**
+**Single-binary LLM gateway in Go — OpenAI-compatible API, automatic failover, and a two-tier semantic cache.**
 
-Point any OpenAI SDK at OmniRoute and it routes to any provider, reroutes around outages mid-request, and serves repeated or paraphrased prompts from cache at $0. It runs out of the box with no API keys.
+Point any OpenAI SDK at OmniRoute to route across providers, fail over mid-request, and serve repeated or paraphrased prompts from cache at $0. Runs out of the box with no API keys.
 
 ![Go](https://img.shields.io/badge/Go_1.25+-00ADD8?style=flat-square&logo=go&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-optional-DC382D?style=flat-square&logo=redis&logoColor=white)
 
-[Quick Start](#quick-start) · [Live Demo](https://omniroute.cohire.works) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md) · [Case Study (PDF)](docs/omniroute-case-study.pdf)
+[**Live Demo**](https://omniroute.cohire.works) · [**Case Study (PDF)**](https://omniroute.cohire.works/case-study.pdf) · [Quick Start](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md)
 
 </div>
 
@@ -23,19 +23,7 @@ Point any OpenAI SDK at OmniRoute and it routes to any provider, reroutes around
 |---|---|---|
 | <img src="docs/shots/playground-dark.png" alt="OmniRoute Playground" /> | <img src="docs/shots/compare-dark.png" alt="OmniRoute Compare" /> | <img src="docs/shots/cache-dark.png" alt="OmniRoute Semantic Cache" /> |
 
----
-
-## Architecture & UI Case Study
-
-Want the 60-second engineering walkthrough behind the routing, truth-first telemetry rules, 384-dim cosine cache visualization, and cookie-isolated demo sandbox?
-
-> [**Open Case Study PDF in Browser**](https://omniroute.cohire.works/case-study.pdf) · [**Read / Download (`docs/omniroute-case-study.pdf`)**](docs/omniroute-case-study.pdf) · [**Try Live Demo**](https://omniroute.cohire.works)
-
-<p align="center">
-  <a href="docs/omniroute-case-study.pdf">
-    <img src="docs/slides/og.png" alt="OmniRoute 8-Slide Design & Engineering Case Study — Click to open PDF" width="100%" />
-  </a>
-</p>
+> **60-second walkthrough:** Read the [**8-Slide Engineering &amp; UI Case Study (PDF)**](https://omniroute.cohire.works/case-study.pdf) ([repo copy](docs/omniroute-case-study.pdf)) covering truth-first telemetry, the 384-dim local embedder, and cookie-isolated demo sandboxes.
 
 ---
 
@@ -43,11 +31,11 @@ Want the 60-second engineering walkthrough behind the routing, truth-first telem
 
 When you depend on one LLM vendor, their rate limits, regional outages, and token bill become your incidents. OmniRoute sits between your app and every provider:
 
-- **OpenAI-compatible.** Change `base_url`, keep your SDK. Works with the OpenAI Python/Node SDKs, LangChain, Vercel AI SDK, Cursor, Cline, and Open WebUI. Translates natively to OpenAI, Anthropic, Gemini, OpenRouter, Groq, Cerebras, DeepSeek, and Ollama.
-- **In-request failover.** Sliding-window circuit breakers catch `429`, `5xx`, and timeouts, then reroute to the next healthy provider before your caller sees an error. This includes SSE streams that fail before the first chunk.
-- **Two-tier semantic cache.** L1 exact-match and L2 cosine-similarity lookups serve repeats in under 1 ms and paraphrases in about 1 to 3 ms, partitioned by tenant, model, and system prompt.
-- **Zero-key demo.** Ships with keyless online providers, so `make run` gives you a working gateway and UI right away.
-- **One small binary.** Circuit breakers, token buckets, the vector cache, a RESP2 Redis client, and the embedded web UI are all built in. No resilience or cache client dependencies.
+- **Drop-in OpenAI compatibility.** Change `base_url`, keep your SDK. Works with the OpenAI Python/Node SDKs, LangChain, Vercel AI SDK, Cursor, Cline, and Open WebUI; translates natively to OpenAI, Anthropic, Gemini, OpenRouter, Groq, Cerebras, DeepSeek, and Ollama.
+- **In-request failover.** Sliding-window circuit breakers catch `429`, `5xx`, and timeouts, rerouting to the next healthy provider before your caller sees an error—including SSE streams that fail before the first chunk.
+- **Two-tier semantic cache.** Combines exact-match and cosine-similarity lookups to intercept repeats and paraphrases locally before calling upstream (see [breakdown below](#two-tier-semantic-cache)).
+- **Zero-key sandbox.** Ships with keyless online providers, so `make demo` gives you a working gateway and UI immediately.
+- **Zero external runtime dependencies.** Circuit breakers, token buckets, the vector cache, a RESP2 Redis client, and the embedded web UI compile into one Go binary.
 
 ---
 
@@ -79,21 +67,21 @@ cd OmniRoute-Multi-Provider-LLM-Gateway
 make demo   # or `make run` for non-sandboxed local mode
 ```
 
-**[Run the live demo](http://localhost:8787/#console)** — open the local gateway UI and click **Run demo** to watch 4 real requests run automatically:
+Open `http://localhost:8787/#console` and click **Run demo** to watch 4 real requests run end to end:
 
-1. **Upstream miss** — sends a question and records real latency and token cost.
-2. **L2 semantic hit** — sends a paraphrase and intercepts via cosine similarity for \$0.
+1. **Upstream miss** — sends a prompt and logs real latency and token cost.
+2. **L2 semantic hit** — sends a paraphrase and intercepts via cosine similarity at $0.
 3. **Failover relay** — trips the primary provider inside your session and reroutes cleanly.
-4. **Concurrent compare** — races all active providers via `/v1/compare` sorted fastest first.
+4. **Concurrent compare** — races all active providers via `/v1/compare`, sorted fastest first.
 
-### Add more providers (optional)
+### Add providers (optional)
 
 ```bash
 cp .env.example .env   # add whichever keys you have
-make doctor            # shows active providers, routing, and cache status
+make doctor            # validates active providers, routing, and cache status
 ```
 
-Providers without a key are skipped at startup instead of crashing it.
+Providers without a key are skipped at startup instead of failing the boot.
 
 | Type | Environment variables |
 |---|---|
@@ -146,10 +134,10 @@ Configured in [`cache.yaml`](gateway/config/cache.yaml).
 | **L1 exact** | SHA-256 of partition + canonical messages | < 1 ms |
 | **L2 semantic** | Cosine similarity of L2-normalized embeddings ≥ threshold | ~1 to 3 ms (in memory) |
 
-- **Embedders:** a built-in local 384-dim embedder (no cost, no key), or OpenAI, Gemini, or Ollama embeddings.
-- **Storage:** in-memory by default, Redis for shared or persistent caching.
-- **Isolation:** entries are partitioned by `sha256(tenant | model | system prompt)`, so tenants and prompts never leak into each other.
-- **Fail-open:** cache lookups run under a short timeout and their own circuit breaker. If Redis or a remote embedder misbehaves, requests go straight to the LLM.
+- **Embedders:** built-in local 384-dim embedder (no cost, no key), or OpenAI, Gemini, or Ollama embeddings.
+- **Storage:** in-memory by default; optional Redis for shared or persistent caching.
+- **Isolation:** entries partition by `sha256(tenant | model | system prompt)` so tenants and prompts never leak across callers.
+- **Fail-open:** cache lookups run under a short timeout and their own circuit breaker; if Redis or a remote embedder degrades, traffic flows straight upstream.
 - **Streaming:** cached answers replay as standard `chat.completion.chunk` SSE events.
 
 **Per-request headers**
@@ -178,7 +166,7 @@ Configured in [`cache.yaml`](gateway/config/cache.yaml).
 | `GET /healthz`, `GET /readyz` | Liveness, and readiness (at least one healthy circuit) |
 | `GET /metrics` | Prometheus metrics |
 | `GET /ui` | Embedded web UI |
-| `GET /case-study.pdf` | Inline architecture and UI case study PDF |
+| `GET /case-study.pdf` | Inline engineering and UI case study PDF |
 
 ---
 
@@ -226,6 +214,6 @@ gateway/
 
 <div align="center">
 
-Built by [Nikhil Saxena](https://www.linkedin.com/in/nikhil-saxena-codes/) · [Live Demo](https://omniroute.cohire.works) · [Case Study (PDF)](docs/omniroute-case-study.pdf) · [Changelog](CHANGELOG.md) · [Deployment guide](docs/DEPLOYMENT.md)
+Built by [Nikhil Saxena](https://www.linkedin.com/in/nikhil-saxena-codes/) · [Live Demo](https://omniroute.cohire.works) · [Case Study (PDF)](https://omniroute.cohire.works/case-study.pdf) · [Changelog](CHANGELOG.md) · [Deployment Guide](docs/DEPLOYMENT.md)
 
 </div>
