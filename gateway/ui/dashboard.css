@@ -335,12 +335,16 @@
   opacity: 0.85;
 }
 .prov-meta {
+  flex: 1;
   min-width: 0;
 }
 .prov-name {
   font-size: var(--text-13);
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .prov-model-id {
   font-family: var(--font-mono);

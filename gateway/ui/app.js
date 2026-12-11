@@ -367,7 +367,7 @@
             : UI.statusBadgeHTML("closed", "Closed");
         const p50 = p.calls > 0 ? UI.formatMs(p.p50_ms) : "—";
         const action = isOpen ? "reset" : "trip";
-        const btnLabel = isOpen ? "Reset" : "Simulate outage";
+        const btnLabel = isOpen ? "Reset" : "Trip";
         return `
           <div class="prov-row ${isOpen ? "is-open" : ""} ${isActive ? "is-active-route" : ""}">
             <div class="prov-meta">
@@ -378,7 +378,8 @@
               <span class="mono text-muted" style="font-size:12px;">${p50}</span>
               ${badge}
               <button type="button" class="btn ${isOpen ? "btn-secondary" : "btn-ghost"} btn-sm"
-                data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}">${btnLabel}</button>
+                data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}"
+                title="${isOpen ? "Reset circuit" : "Simulate outage"}">${btnLabel}</button>
             </div>
           </div>`;
       })
@@ -405,7 +406,8 @@
         const p50 = p.calls > 0 ? UI.formatMs(p.p50_ms) : "—";
         const p95 = p.calls > 0 ? UI.formatMs(p.p95_ms) : "—";
         const latCell = p.calls > 0 ? `${p50} / ${p95}` : "—";
-        const price = p.input_per_1m === 0 && p.output_per_1m === 0 ? "Free" : `$${p.input_per_1m.toFixed(2)} / $${p.output_per_1m.toFixed(2)}`;
+        const fmtRate = (v) => (v < 0.1 && v > 0 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`);
+        const price = p.input_per_1m === 0 && p.output_per_1m === 0 ? "Free" : `${fmtRate(p.input_per_1m)} / ${fmtRate(p.output_per_1m)}`;
         const action = isOpen ? "reset" : "trip";
         return `
           <tr>
@@ -1092,10 +1094,10 @@ client = OpenAI(
 )
 
 raw = client.chat.completions.with_raw_response.create(
-    model="auto",  # "auto" | "fastest" | "cheapest" | provider id
+    model="auto",  # "auto" | "fastest" | "cheapest"
     messages=[
         {"role": "system", "content": "Answer concisely."},
-        {"role": "user", "content": "What HTTP status code means Too Many Requests?"},
+        {"role": "user", "content": "HTTP 429 meaning?"},
     ],
     extra_headers={"X-OmniRoute-Tenant": "acme-prod"},
 )

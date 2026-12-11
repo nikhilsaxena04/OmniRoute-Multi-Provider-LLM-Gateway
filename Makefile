@@ -1,4 +1,4 @@
-.PHONY: build run doctor test eval docker-up docker-obs docker-full docker-down clean
+.PHONY: build run demo doctor test eval shots docker-up docker-obs docker-full docker-down clean
 
 # Build the single-binary Go gateway (includes embedded Web UI + Semantic Cache)
 build:
@@ -23,6 +23,11 @@ test:
 # Run model benchmark + semantic cache ROI evaluation against a running gateway
 eval:
 	python3 eval/evaluate_models.py
+
+# Capture framed 2x screenshots for docs/shots/ via Playwright
+shots: build
+	@if [ ! -d scripts/shots/node_modules ]; then cd scripts/shots && npm install && npx playwright install chromium; fi
+	node scripts/shots/capture.mjs
 
 # Spin up minimal single-container gateway
 docker-up:

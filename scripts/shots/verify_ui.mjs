@@ -1,0 +1,199 @@
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "../..");
+const binPath = path.join(repoRoot, "gateway", "omni-router");
+const port = 18791;
+const baseUrl = `http://127.0.0.1:${port}`;
+
+async function waitForHealth(url, timeoutMs = 10000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${url}/healthz`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("Server did not become healthy in time");
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+async function main() {
+  const proc = spawn(binPath, [], {
+    cwd: path.join(repoRoot, "gateway"),
+    env: { ...process.env, DEMO_MODE: "true", GATEWAY_PORT: String(port) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  let browser;
+  try {
+    await waitForHealth(baseUrl);
+    browser = await chromium.launch();
+
+    // --- Context A (Desktop 1440x900) ---
+    const ctxA = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    const pageA = await ctxA.newPage();
+    const errorsA = [];
+    pageA.on("pageerror", (e) => errorsA.push(e.message));
+    pageA.on("console", (msg) => {
+      if (msg.type() === "error") errorsA.push(msg.text());
+    });
+
+    await pageA.goto(baseUrl, { waitUntil: "networkidle" });
+
+    // 1. No horizontal scroll on desktop
+    const desktopOverflow = await pageA.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert(!desktopOverflow, "Desktop 1440px has horizontal overflow");
+
+    // 2. Nav does not overlap hero or console
+    const navOverlap = await pageA.evaluate(() => {
+      const nav = document.querySelector(".site-nav")?.getBoundingClientRect();
+      const hero = document.querySelector(".landing-hero")?.getBoundingClientRect();
+      return nav && hero ? nav.bottom > hero.top + 2 : false;
+    });
+    assert(!navOverlap, "Sticky nav overlaps hero section");
+
+    // 3. Initial truth state ("—" before any requests)
+    const initHit = await pageA.textContent("#appHitRate");
+    const initSaved = await pageA.textContent("#appSaved");
+    assert(initHit.trim() === "—", `Expected initial hit rate '—', got ${initHit}`);
+    assert(initSaved.trim() === "—", `Expected initial saved '—', got ${initSaved}`);
+
+    // 4. Compare empty state has no chart visible
+    await pageA.click('.snav-item[data-tab="compare"]');
+    const sparkHidden = await pageA.locator("#sparklineBox").evaluate((el) => el.classList.contains("hidden"));
+    assert(sparkHidden, "Compare sparkline must be hidden before first run");
+
+    // 5. Run 4-step guided demo
+    await pageA.click("#startGuidedDemoBtn");
+    await pageA.waitForSelector("#demoSummaryWrap:not(.hidden)", { timeout: 35000 });
+    const summaryText = await pageA.textContent("#demoSummaryGrid");
+    assert(!summaryText.includes("NaN") && summaryText.includes("ms"), `Unexpected summary: ${summaryText}`);
+
+    // Dismiss demo into Playground & verify logs drawer + Cmd+K + Escape
+    await pageA.click("#tryOwnPromptBtn");
+    await pageA.click("#logsToggleBtn");
+    const logsOpen = await pageA.locator("#logsDrawer").evaluate((el) => !el.classList.contains("is-closed"));
+    assert(logsOpen, "Logs drawer should open on click");
+    await pageA.keyboard.press("Escape");
+    const logsClosed = await pageA.locator("#logsDrawer").evaluate((el) => el.classList.contains("is-closed"));
+    assert(logsClosed, "Escape should close Logs drawer");
+
+    await pageA.keyboard.press("Control+k");
+    const cmdkVisible = await pageA.locator("#cmdkModal").evaluate((el) => !el.classList.contains("hidden"));
+    assert(cmdkVisible, "Ctrl+K should open command palette");
+    await pageA.keyboard.press("Escape");
+    const cmdkClosed = await pageA.locator("#cmdkModal").evaluate((el) => el.classList.contains("hidden"));
+    assert(cmdkClosed, "Escape should close command palette");
+
+    // 6. Test Connect tab "Test connection"
+    await pageA.click('.snav-item[data-tab="connect"]');
+    await pageA.click("#testConnectionBtn");
+    await pageA.waitForSelector("#connectTestResult:not(.hidden)", { timeout: 5000 });
+    const connText = await pageA.textContent("#connectTestResult");
+    assert(connText.includes("Connected"), `Expected Connected in test result, got ${connText}`);
+
+    // 7. Two-session isolation: trip velocity_wafer_8b in A, verify B stays Closed
+    await pageA.click('.snav-item[data-tab="providers"]');
+    await pageA.click('button[data-op-prov="velocity_wafer_8b"][data-op-act="trip"]');
+    await pageA.waitForFunction(() => {
+      const btn = document.querySelector('button[data-op-prov="velocity_wafer_8b"]');
+      return btn && btn.getAttribute("data-op-act") === "reset";
+    });
+
+    const ctxB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const pageB = await ctxB.newPage();
+    await pageB.goto(baseUrl, { waitUntil: "networkidle" });
+    await pageB.click('.snav-item[data-tab="providers"]');
+    const bAct = await pageB.getAttribute('button[data-op-prov="velocity_wafer_8b"]', "data-op-act");
+    assert(bAct === "trip", `Expected session B velocity_wafer_8b to remain Closed (action=trip), got ${bAct}`);
+    await ctxB.close();
+
+    // 8. Check theme switching (Light <-> Dark) & WCAG AA contrast
+    const beforeTheme = await pageA.getAttribute("html", "data-theme");
+    await pageA.click("#topThemeBtn");
+    const toggledTheme = await pageA.getAttribute("html", "data-theme");
+    assert(toggledTheme !== beforeTheme, `Expected theme to toggle from ${beforeTheme}, got ${toggledTheme}`);
+    await pageA.click("#topThemeBtn");
+    const restoredTheme = await pageA.getAttribute("html", "data-theme");
+    assert(restoredTheme === beforeTheme, `Expected theme to toggle back to ${beforeTheme}, got ${restoredTheme}`);
+
+    // Programmatic contrast & accessibility check in both dark and light
+    for (const t of ["dark", "light"]) {
+      await pageA.evaluate((theme) => window.OmniUI.applyTheme(theme, true), t);
+      const contrastReport = await pageA.evaluate(() => {
+        function parseRgb(str) {
+          const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+        }
+        function luminance([r, g, b]) {
+          const a = [r, g, b].map((v) => {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+        }
+        function ratio(c1, c2) {
+          const l1 = luminance(c1);
+          const l2 = luminance(c2);
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        }
+        const bodyBg = parseRgb(getComputedStyle(document.body).backgroundColor);
+        const bodyFg = parseRgb(getComputedStyle(document.body).color);
+        const mutedEl = document.querySelector(".hero-subhead");
+        const mutedFg = parseRgb(getComputedStyle(mutedEl).color);
+        const primaryBtn = document.querySelector("#heroRunDemoBtn");
+        const btnBg = parseRgb(getComputedStyle(primaryBtn).backgroundColor);
+        const btnFg = parseRgb(getComputedStyle(primaryBtn).color);
+        return {
+          bodyRatio: ratio(bodyFg, bodyBg),
+          mutedRatio: ratio(mutedFg, bodyBg),
+          btnRatio: ratio(btnFg, btnBg),
+        };
+      });
+      assert(contrastReport.bodyRatio >= 4.5, `${t} body contrast too low: ${contrastReport.bodyRatio}`);
+      assert(contrastReport.mutedRatio >= 4.5, `${t} muted contrast too low: ${contrastReport.mutedRatio}`);
+      assert(contrastReport.btnRatio >= 4.5, `${t} primary btn contrast too low: ${contrastReport.btnRatio}`);
+    }
+
+    assert(errorsA.length === 0, `Console/page errors detected: ${errorsA.join(" | ")}`);
+    await ctxA.close();
+
+    // --- Mobile Context (390x844) ---
+    const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const pageM = await ctxM.newPage();
+    const errorsM = [];
+    pageM.on("pageerror", (e) => errorsM.push(e.message));
+    await pageM.goto(baseUrl, { waitUntil: "networkidle" });
+
+    const mobileOverflow = await pageM.evaluate(() => document.documentElement.scrollWidth > 390);
+    assert(!mobileOverflow, "Mobile 390px has horizontal page overflow");
+
+    const bottomBarVisible = await pageM.locator(".mobile-bottom-bar").isVisible();
+    assert(bottomBarVisible, "Mobile bottom tab bar must be visible at 390px");
+
+    await pageM.click('.mnav-btn[data-tab="cache"]');
+    const cacheVisible = await pageM.locator("#view-cache").evaluate((el) => el.classList.contains("active"));
+    assert(cacheVisible, "Mobile bottom bar should switch to Cache view");
+
+    assert(errorsM.length === 0, `Mobile page errors: ${errorsM.join(" | ")}`);
+    await ctxM.close();
+
+    console.log("ALL_UI_VERIFICATION_PASSED");
+  } finally {
+    if (browser) await browser.close();
+    proc.kill("SIGTERM");
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
