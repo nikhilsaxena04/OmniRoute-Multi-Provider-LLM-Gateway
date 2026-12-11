@@ -471,3 +471,7 @@
   opacity: 0;
   transform: translateY(4px);
 }
+
+.hidden {
+  display: none !important;
+}

@@ -121,112 +121,39 @@
     return h;
   }
 
-  // Theme switching (obsidian <-> daylight)
+  // Theme switching (dark <-> light via OmniUI)
   function setTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("omniroute_theme_v2", theme);
-    const metaTheme = document.getElementById("metaThemeColor");
-    if (metaTheme) {
-      metaTheme.setAttribute("content", theme === "daylight" ? "#f5f2ea" : "#07080a");
-    }
-    if (els.topThemeBtn) {
-      const nextLabel = theme === "obsidian" ? "Switch to Archival Daylight" : "Switch to Obsidian Dark";
-      els.topThemeBtn.setAttribute("title", nextLabel);
-      els.topThemeBtn.setAttribute("aria-label", nextLabel);
-      els.topThemeBtn.setAttribute("aria-pressed", theme === "daylight" ? "true" : "false");
-    }
-    document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-set-theme") === theme);
-    });
+    const normalized = theme === "daylight" || theme === "light" ? "light" : "dark";
+    window.OmniUI.applyTheme(normalized, true);
   }
 
-  setTheme(localStorage.getItem("omniroute_theme_v2") || "obsidian");
-
-  els.topThemeBtn.addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-theme");
-    setTheme(cur === "obsidian" ? "daylight" : "obsidian");
-  });
+  if (els.topThemeBtn) {
+    els.topThemeBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      setTheme(cur === "light" || cur === "daylight" ? "dark" : "light");
+    });
+  }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.addEventListener("click", () => setTheme(btn.getAttribute("data-set-theme")));
   });
 
-  // Scroll-aware navbar scrim and continuous capsule morph progress
-  const topNavWrap = document.querySelector(".top-nav-wrap");
-  if (topNavWrap) {
-    let navP = 0;
-    let navRaf = null;
-    const getTargetNavP = () => Math.max(0, Math.min(1, window.scrollY / 280));
-    const stepNavMorph = () => {
-      const target = getTargetNavP();
-      // Single damped ease across capsule, logo, links, icons & CTA in exact lockstep
-      navP += (target - navP) * 0.085;
-      if (Math.abs(target - navP) < 0.001) {
-        navP = target;
-        navRaf = null;
-      } else {
-        navRaf = requestAnimationFrame(stepNavMorph);
-      }
-      topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
-    };
-    const onNavScroll = () => {
-      if (!navRaf) navRaf = requestAnimationFrame(stepNavMorph);
-    };
-    window.addEventListener("scroll", onNavScroll, { passive: true });
-    navP = getTargetNavP();
-    topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
-  }
-
-  // Scroll reveal observer
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-        }
-      });
-    },
-    { threshold: 0.08 }
-  );
-  document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
-
-  // Cross-context clipboard helper (works over both HTTPS/localhost and LAN HTTP on phones)
+  // Cross-context clipboard helper
   async function copyTextSafely(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {
-        // fall through to textarea fallback
-      }
-    }
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.top = "-9999px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    document.body.removeChild(ta);
-    return ok;
+    return window.OmniUI.copyText(text);
   }
 
-  // Hero CLI copy button
-  els.heroCliCopy.addEventListener("click", async () => {
-    const txt = els.heroCliCopy.getAttribute("data-copy");
-    const ok = await copyTextSafely(txt);
-    els.heroCliStatus.textContent = ok ? "Copied ✓" : "Select";
-    setTimeout(() => {
-      els.heroCliStatus.textContent = "Copy";
-    }, 1500);
-  });
+  // Hero base_url copy button
+  const heroCopyDiffBtn = document.getElementById("heroCopyDiffBtn");
+  if (heroCopyDiffBtn) {
+    heroCopyDiffBtn.addEventListener("click", async () => {
+      const ok = await copyTextSafely(v1Base);
+      heroCopyDiffBtn.textContent = ok ? "Copied" : "Copy URL";
+      window.OmniUI.showToast(ok ? "Copied base URL" : "Copy failed", ok ? "success" : "info");
+      setTimeout(() => {
+        heroCopyDiffBtn.textContent = "Copy URL";
+      }, 1500);
+    });
+  }
 
   // Tab navigation
   const tabLabels = {
@@ -802,8 +729,8 @@ client = OpenAI(
     api_key="${k}",
 )
 
-resp = client.chat.completions.create(
-    model="auto",  # "auto" | "fastest" | "cheapest" | provider name
+raw = client.chat.completions.with_raw_response.create(
+    model="auto",  # "auto" | "fastest" | "cheapest" | provider id
     messages=[
         {"role": "system", "content": "Answer concisely."},
         {"role": "user", "content": "What HTTP status code means Too Many Requests?"},
@@ -811,8 +738,10 @@ resp = client.chat.completions.create(
     extra_headers={"X-OmniRoute-Tenant": "acme-prod"},
 )
 
+resp = raw.parse()
 print(resp.choices[0].message.content)
-print("Telemetry:", resp.omniroute)`,
+print("Provider:", raw.headers.get("X-OmniRoute-Provider"))
+print("Cache:", raw.headers.get("X-OmniRoute-Cache"))`,
       node: `import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -850,23 +779,57 @@ GET ${v1Base}/models`,
 
   function renderSnippet(lang) {
     activeLang = lang;
-    els.codeBlock.textContent = buildSnippets()[lang];
+    const snippet = buildSnippets()[lang];
+    if (els.codeBlock) els.codeBlock.textContent = snippet;
+    if (els.codeTabs) {
+      els.codeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-lang") === lang);
+      });
+    }
+    const landingCodeBlock = document.getElementById("landingCodeBlock");
+    if (landingCodeBlock) landingCodeBlock.textContent = snippet;
+    const landingTabs = document.getElementById("landingCodeTabs");
+    if (landingTabs) {
+      landingTabs.querySelectorAll("[data-landing-lang]").forEach((b) => {
+        const on = b.getAttribute("data-landing-lang") === lang;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+  }
+
+  if (els.codeTabs) {
     els.codeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-lang") === lang);
+      b.addEventListener("click", () => renderSnippet(b.getAttribute("data-lang")));
+    });
+  }
+  const landingTabsEl = document.getElementById("landingCodeTabs");
+  if (landingTabsEl) {
+    landingTabsEl.querySelectorAll("[data-landing-lang]").forEach((b) => {
+      b.addEventListener("click", () => renderSnippet(b.getAttribute("data-landing-lang")));
     });
   }
 
-  els.codeTabs.querySelectorAll(".sdk-tab").forEach((b) => {
-    b.addEventListener("click", () => renderSnippet(b.getAttribute("data-lang")));
-  });
-
-  els.copyCodeBtn.addEventListener("click", async () => {
-    const ok = await copyTextSafely(els.codeBlock.textContent);
-    els.copyCodeBtn.textContent = ok ? "Copied ✓" : "Copy Wire";
-    setTimeout(() => {
-      els.copyCodeBtn.textContent = "Copy Wire";
-    }, 1400);
-  });
+  if (els.copyCodeBtn) {
+    els.copyCodeBtn.addEventListener("click", async () => {
+      const ok = await copyTextSafely(els.codeBlock.textContent);
+      els.copyCodeBtn.textContent = ok ? "Copied" : "Copy";
+      setTimeout(() => {
+        els.copyCodeBtn.textContent = "Copy";
+      }, 1400);
+    });
+  }
+  const landingCopyCodeBtn = document.getElementById("landingCopyCodeBtn");
+  if (landingCopyCodeBtn) {
+    landingCopyCodeBtn.addEventListener("click", async () => {
+      const text = document.getElementById("landingCodeBlock")?.textContent || "";
+      const ok = await copyTextSafely(text);
+      landingCopyCodeBtn.textContent = ok ? "Copied" : "Copy";
+      setTimeout(() => {
+        landingCopyCodeBtn.textContent = "Copy";
+      }, 1400);
+    });
+  }
 
   // Dual-view cache tile (Pipeline <-> 2D Vector Projection)
   function initCachePipelineViz() {
@@ -1274,13 +1237,38 @@ GET ${v1Base}/models`,
     }
   }
 
+  async function fetchGitHubStars() {
+    const badge = document.getElementById("githubStarBadge");
+    if (!badge) return;
+    try {
+      const cached = localStorage.getItem("omniroute_gh_stars");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Date.now() - parsed.ts < 3600 * 1000 && typeof parsed.stars === "number") {
+          badge.textContent = window.OmniUI.formatCount(parsed.stars);
+          badge.classList.remove("hidden");
+          return;
+        }
+      }
+      const res = await fetch("https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.stargazers_count === "number") {
+        localStorage.setItem("omniroute_gh_stars", JSON.stringify({ stars: data.stargazers_count, ts: Date.now() }));
+        badge.textContent = window.OmniUI.formatCount(data.stargazers_count);
+        badge.classList.remove("hidden");
+      }
+    } catch {
+      // keep badge hidden offline
+    }
+  }
+
   // Boot
   renderSnippet("python");
   renderSparkline();
-  initCachePipelineViz();
-  initCustomCursor();
   checkHealthAndColdStart();
   refreshPublicStats();
+  fetchGitHubStars();
   refreshStatus();
   setInterval(refreshStatus, 2000);
 })();
