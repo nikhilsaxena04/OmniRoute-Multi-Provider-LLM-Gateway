@@ -2,7 +2,7 @@
   const UI = window.OmniUI;
   const origin = window.location.origin;
   const v1Base = `${origin}/v1`;
-  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+  const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
   const modLabel = isMac ? "⌘" : "Ctrl";
   document.querySelectorAll(".mod-key").forEach((el) => {
     el.textContent = modLabel;
@@ -23,6 +23,8 @@
   let lastRoutedProvider = "";
   let hasCompareRun = false;
   let guidedDemoRunning = false;
+  let guidedDemoToken = 0;
+  let cmdkReturnFocusEl = null;
   const latencySamples = [];
   const cacheHitSamples = [];
   let sessionEvents = [];
@@ -109,6 +111,7 @@
 
     circuitsTable: document.getElementById("circuitsTable"),
     resetAllCircuitsBtn: document.getElementById("resetAllCircuitsBtn"),
+    providersActionNote: document.getElementById("providersActionNote"),
     skippedSummary: document.getElementById("skippedSummary"),
     skippedGrid: document.getElementById("skippedGrid"),
 
@@ -258,11 +261,14 @@
   });
 
   // Collapsible Logs Drawer (closed by default, streams real requests)
-  function setLogsDrawer(open) {
+  function setLogsDrawer(open, restoreFocus = false) {
     if (!els.logsDrawer) return;
     els.logsDrawer.classList.toggle("is-closed", !open);
     els.logsToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
     els.logsToggleLabel.textContent = open ? "Close" : "Open";
+    if (!open && restoreFocus && els.logsToggleBtn) {
+      els.logsToggleBtn.focus();
+    }
   }
   if (els.logsToggleBtn) {
     els.logsToggleBtn.addEventListener("click", () => {
@@ -342,15 +348,29 @@
       if (els.arenaCountPill) els.arenaCountPill.textContent = `${providers.length} active`;
 
       const hasReqs = (data.requests || 0) > 0;
+      const totalHits = (data.l1_hits || 0) + (data.l2_hits || 0);
       const hitPct = UI.formatPct(data.hit_rate);
       const savedStr = hasReqs ? UI.formatUSD(data.usd_saved || 0) : "—";
-      const avgCachedStr = UI.formatMs(data.avg_cached_ms);
+      const savedTip = hasReqs
+        ? `$${Number(data.usd_saved || 0).toFixed(5)} saved across ${totalHits} cache ${totalHits === 1 ? "hit" : "hits"}`
+        : "No cache savings recorded yet";
+      const avgCachedStr =
+        totalHits > 0 && data.avg_cached_ms !== null && data.avg_cached_ms !== undefined
+          ? UI.formatMs(data.avg_cached_ms)
+          : "—";
 
       if (els.appHitRate) els.appHitRate.textContent = hitPct;
-      if (els.appSaved) els.appSaved.textContent = savedStr;
+      if (els.appSaved) {
+        els.appSaved.textContent = savedStr;
+        els.appSaved.setAttribute("title", savedTip);
+        els.appSaved.closest(".mini-kpi")?.setAttribute("title", savedTip);
+      }
       if (els.sbHitRate) els.sbHitRate.textContent = hitPct;
       if (els.sbHitSplit) els.sbHitSplit.textContent = hasReqs ? `${data.l1_hits || 0} / ${data.l2_hits || 0}` : "—";
-      if (els.sbSaved) els.sbSaved.textContent = savedStr;
+      if (els.sbSaved) {
+        els.sbSaved.textContent = savedStr;
+        els.sbSaved.setAttribute("title", savedTip);
+      }
       if (els.graphCacheMeta) {
         els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${data.cache_entries ?? 0}`;
       }
@@ -360,7 +380,10 @@
       if (els.cacheEntriesCount) {
         els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? UI.formatCount(data.cache_entries ?? 0) : "—";
       }
-      if (els.cacheSavedTotal) els.cacheSavedTotal.textContent = savedStr;
+      if (els.cacheSavedTotal) {
+        els.cacheSavedTotal.textContent = savedStr;
+        els.cacheSavedTotal.setAttribute("title", savedTip);
+      }
 
       const ex = data.l1_hits || 0;
       const sm = data.l2_hits || 0;
@@ -423,7 +446,7 @@
             : UI.statusBadgeHTML("closed", "Closed");
         const p50 = p.calls > 0 ? UI.formatMs(p.p50_ms) : "—";
         const action = isOpen ? "reset" : "trip";
-        const label = isOpen ? "Reset" : "Trip";
+        const label = isOpen ? "Restore" : "Trip";
         return `
         <div class="prov-branch-row ${isOpen ? "is-open" : ""} ${isActive ? "is-active-route" : ""}">
           <div class="prov-branch-left" style="flex:1;min-width:0;">
@@ -435,7 +458,7 @@
           </div>
           <div class="prov-branch-right">
             <span class="prov-lat">${p50}</span>
-            <button type="button" class="trip-btn" data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}" title="${isOpen ? "Reset circuit" : "Simulate outage"}">${label}</button>
+            <button type="button" class="trip-btn" data-circuit-prov="${UI.escapeHTML(p.name)}" data-circuit-act="${action}" title="${isOpen ? "Restore circuit" : "Simulate outage"}">${label}</button>
           </div>
         </div>`;
       })
@@ -477,7 +500,7 @@
             <td class="mono">${price}</td>
             <td>
               <button type="button" class="trip-btn" data-op-prov="${UI.escapeHTML(p.name)}" data-op-act="${action}">
-                ${isOpen ? "Reset circuit" : "Simulate outage"}
+                ${isOpen ? "Restore" : "Simulate outage"}
               </button>
             </td>
           </tr>`;
@@ -489,6 +512,24 @@
         toggleCircuit(btn.getAttribute("data-op-prov"), btn.getAttribute("data-op-act"));
       });
     });
+
+    const openProvs = providers.filter((p) => p.state !== "CLOSED");
+    if (els.resetAllCircuitsBtn) {
+      els.resetAllCircuitsBtn.disabled = openProvs.length === 0;
+      els.resetAllCircuitsBtn.title = openProvs.length
+        ? "Restore all tripped circuits in your session"
+        : "All circuits are currently closed";
+    }
+    if (els.providersActionNote) {
+      if (openProvs.length > 0) {
+        const openNames = openProvs.map((p) => p.display_name || p.name).join(", ");
+        els.providersActionNote.innerHTML = `<span class="ok-dot" style="background:var(--amber);"></span> <span><strong>${UI.escapeHTML(openNames)}</strong> Open in your session &mdash; next Playground request fails over automatically.</span>`;
+        els.providersActionNote.classList.remove("hidden");
+      } else {
+        els.providersActionNote.classList.add("hidden");
+        els.providersActionNote.textContent = "";
+      }
+    }
 
     const skipList = Array.isArray(skipped) ? skipped : Object.keys(skipped || {});
     if (els.skippedSummary) {
@@ -527,8 +568,11 @@
       body: JSON.stringify({ provider, action }),
     });
     if (res.ok) {
+      const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
       UI.showToast(
-        action === "trip" ? `Simulated outage on ${provider} (your session)` : `Reset circuit for ${provider}`,
+        action === "trip"
+          ? `${friendly} Open in your session — next Playground request fails over`
+          : `Restored ${friendly} to Closed`,
         action === "trip" ? "info" : "success"
       );
     }
@@ -634,11 +678,20 @@
     if (cacheDir) extraHeaders["X-OmniRoute-Cache"] = cacheDir;
 
     els.sendChatBtn.disabled = true;
-    els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", stream ? "Streaming" : "Routing");
+    els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", stream ? "Connecting" : "Routing");
     els.chatOutput.innerHTML = `<div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div>`;
-    els.respTelemetryFoot.innerHTML = `<span>Sending request...</span>`;
+    els.respTelemetryFoot.innerHTML = `<span>Awaiting first token...</span>`;
 
     const t0 = performance.now();
+    let gotFirstToken = false;
+    const waitTimer = setInterval(() => {
+      if (gotFirstToken) return;
+      const elapsed = Math.round(performance.now() - t0);
+      const secLabel = `${(elapsed / 1000).toFixed(1)}s`;
+      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", `${stream ? "Connecting" : "Routing"} · ${secLabel}`);
+      els.respTelemetryFoot.innerHTML = `<span>Awaiting first token &middot; ${elapsed} ms</span>`;
+    }, 100);
+
     try {
       const res = await fetch("/v1/chat/completions", {
         method: "POST",
@@ -654,16 +707,20 @@
       });
 
       if (res.status === 429) {
+        clearInterval(waitTimer);
         let errJson = {};
         try { errJson = await res.json(); } catch {}
-        const msg = errJson?.error?.message || "Demo rate limit reached. Please wait a moment and try again.";
+        const retrySec = Number(errJson?.error?.retry_after_seconds || res.headers.get("Retry-After") || 0);
+        const retryHint = retrySec > 0 ? `Retry in ~${retrySec}s.` : "Please wait a few seconds and retry.";
         els.respCacheBadge.innerHTML = UI.statusBadgeHTML("warn", "Rate limited (429)");
         els.chatOutput.innerHTML = `
           <div class="rate-limit-card">
             <strong>Rate limit reached (HTTP 429)</strong>
-            <p>${UI.escapeHTML(msg)}</p>
+            <p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p>
+            <div><button type="button" class="btn-subtle-xs" id="retry429ChatBtn">Retry</button></div>
           </div>`;
-        els.respTelemetryFoot.innerHTML = `<span>HTTP 429 &middot; wait a moment and retry</span>`;
+        document.getElementById("retry429ChatBtn")?.addEventListener("click", () => dispatchChat({ prompt, model, stream, cacheDir }));
+        els.respTelemetryFoot.innerHTML = `<span>HTTP 429 &middot; ${UI.escapeHTML(retryHint)}</span>`;
         return null;
       }
 
@@ -683,6 +740,8 @@
           .replace(/`([^`]+)`/g, '<code class="mono-inline">$1</code>');
 
       if (!stream) {
+        gotFirstToken = true;
+        clearInterval(waitTimer);
         const data = await res.json();
         els.chatOutput.innerHTML = formatProseHTML(data.choices?.[0]?.message?.content || "");
         meta = data.omniroute;
@@ -695,6 +754,13 @@
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
+          if (!gotFirstToken) {
+            gotFirstToken = true;
+            clearInterval(waitTimer);
+            const ttftMs = Math.max(0.1, performance.now() - t0);
+            els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
+            els.respTelemetryFoot.innerHTML = `<span>First token in ${UI.formatMs(ttftMs)}</span>`;
+          }
           buf += dec.decode(value, { stream: true });
           const lines = buf.split("\n");
           buf = lines.pop() || "";
@@ -716,7 +782,7 @@
         }
       }
 
-      const clientMs = Math.max(0.4, performance.now() - t0);
+      const clientMs = Math.max(0.1, performance.now() - t0);
       return recordDispatchTelemetry(prompt, meta, res.headers, clientMs);
     } catch (err) {
       els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", "Request failed");
@@ -731,6 +797,7 @@
       els.respTelemetryFoot.innerHTML = `<span>Error &middot; ${UI.escapeHTML(err.message)}</span>`;
       return null;
     } finally {
+      clearInterval(waitTimer);
       els.sendChatBtn.disabled = false;
       await refreshStatus();
     }
@@ -882,7 +949,10 @@
       if (res.status === 429) {
         let errJson = {};
         try { errJson = await res.json(); } catch {}
-        els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="rate-limit-card"><strong>Rate limit reached (429)</strong><p>${UI.escapeHTML(errJson?.error?.message || "Please retry shortly.")}</p></div></td></tr>`;
+        const retrySec = Number(errJson?.error?.retry_after_seconds || res.headers.get("Retry-After") || 0);
+        const retryHint = retrySec > 0 ? `Retry in ~${retrySec}s.` : "Please wait a few seconds and retry.";
+        els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p><div><button type="button" class="btn-subtle-xs" id="retry429CompareBtn">Retry</button></div></div></td></tr>`;
+        document.getElementById("retry429CompareBtn")?.addEventListener("click", () => runCompare(prompt));
         return null;
       }
 
@@ -1018,6 +1088,7 @@
   }
 
   function dismissGuidedDemo() {
+    guidedDemoToken++;
     localStorage.setItem("omniroute_demo_done", "1");
     clearHighlights();
     if (els.firstRunCard) els.firstRunCard.classList.add("hidden");
@@ -1026,6 +1097,8 @@
   async function runGuidedDemo(fromHero = false) {
     if (guidedDemoRunning) return;
     guidedDemoRunning = true;
+    const runToken = ++guidedDemoToken;
+    let trippedProv = "";
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const beat = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
 
@@ -1037,6 +1110,7 @@
     try {
       if (fromHero) {
         await beat(320);
+        if (runToken !== guidedDemoToken) return;
       }
 
       switchTab("playground");
@@ -1044,6 +1118,7 @@
       els.playgroundStudioPane?.classList.add("demo-highlight");
       setDemoStepState(1, "is-active", "Streaming initial question...");
       await beat(180);
+      if (runToken !== guidedDemoToken) return;
 
       const r1 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
@@ -1051,14 +1126,17 @@
         stream: true,
         cacheDir: "refresh",
       });
+      if (runToken !== guidedDemoToken) return;
       if (!r1) throw new Error("Step 1 failed");
       setDemoStepState(1, "is-done", `${r1.friendly} · ${UI.formatMs(r1.ms)} · ${UI.formatUSD(r1.cost, { perRequest: true })}`);
       await beat(620);
+      if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.graphCacheNode?.classList.add("demo-highlight");
       setDemoStepState(2, "is-active", "Recalling paraphrased query...");
       await beat(180);
+      if (runToken !== guidedDemoToken) return;
 
       const r2 = await dispatchChat({
         prompt: "Which HTTP code is returned when rate limiting / too many requests?",
@@ -1066,15 +1144,20 @@
         stream: true,
         cacheDir: "",
       });
+      if (runToken !== guidedDemoToken) return;
       if (!r2) throw new Error("Step 2 failed");
       setDemoStepState(2, "is-done", `cos ${Number(r2.sim || 1).toFixed(2)} · ${UI.formatMs(r2.ms)} · saved ${UI.formatUSD(r2.saved, { perRequest: true })}`);
       await beat(640);
+      if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.playgroundGraphPane?.classList.add("demo-highlight");
       setDemoStepState(3, "is-active", `Opening circuit on ${r1.friendly}...`);
+      trippedProv = r1.prov;
       await toggleCircuit(r1.prov, "trip");
+      if (runToken !== guidedDemoToken) return;
       await beat(560);
+      if (runToken !== guidedDemoToken) return;
 
       setDemoStepState(3, "is-active", "Re-sending query past Open primary...");
       const r3 = await dispatchChat({
@@ -1083,29 +1166,38 @@
         stream: true,
         cacheDir: "bypass",
       });
+      if (runToken !== guidedDemoToken) return;
       if (!r3) {
         await toggleCircuit(r1.prov, "reset");
+        trippedProv = "";
         throw new Error("Step 3 failed");
       }
       setDemoStepState(3, "is-done", `${r1.friendly} Open → ${r3.friendly} · ${UI.formatMs(r3.ms)}`);
       await beat(700);
+      if (runToken !== guidedDemoToken) return;
 
       setDemoStepState(3, "is-done", `Recovered ${r1.friendly} · relayed via ${r3.friendly}`);
       await toggleCircuit(r1.prov, "reset");
+      trippedProv = "";
+      if (runToken !== guidedDemoToken) return;
       await beat(260);
+      if (runToken !== guidedDemoToken) return;
 
       switchTab("compare");
       clearHighlights();
       setDemoStepState(4, "is-active", "Racing all active providers...");
       await beat(220);
+      if (runToken !== guidedDemoToken) return;
 
       const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.");
+      if (runToken !== guidedDemoToken) return;
       if (!r4) throw new Error("Step 4 failed");
       const winName = r4.winner
         ? (knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider)
         : "Complete";
       setDemoStepState(4, "is-done", `Fastest: ${winName} (${UI.formatMs(r4.winner?.latency_ms)})`);
       await beat(420);
+      if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.demoSummaryGrid.innerHTML = [
@@ -1118,8 +1210,13 @@
       els.firstRunSub.textContent = "All four steps ran live against your session sandbox.";
       localStorage.setItem("omniroute_demo_done", "1");
     } catch (err) {
-      UI.showToast(`Demo paused: ${err.message}`, "danger");
+      if (runToken === guidedDemoToken) {
+        UI.showToast(`Demo paused: ${err.message}`, "danger");
+      }
     } finally {
+      if (trippedProv) {
+        await toggleCircuit(trippedProv, "reset").catch(() => {});
+      }
       clearHighlights();
       guidedDemoRunning = false;
       els.startGuidedDemoBtn.disabled = false;
@@ -1148,6 +1245,14 @@
       runGuidedDemo(true);
     });
   }
+  if (els.chatOutput) {
+    els.chatOutput.addEventListener("click", (e) => {
+      if (e.target && e.target.closest("#emptyStateRunDemoBtn")) {
+        openGuidedDemoCard();
+        runGuidedDemo(false);
+      }
+    });
+  }
 
   if (localStorage.getItem("omniroute_demo_done") !== "1") {
     openGuidedDemoCard();
@@ -1164,11 +1269,13 @@
     if (!stages.length || !rows.length) return;
 
     let paused = false;
-    function setView(view) {
+    function setView(view, moveFocus = false) {
       tabs.forEach((t) => {
         const on = t.getAttribute("data-cache-view") === view;
         t.classList.toggle("active", on);
         t.setAttribute("aria-selected", on ? "true" : "false");
+        t.setAttribute("tabindex", on ? "0" : "-1");
+        if (on && moveFocus) t.focus();
       });
       if (slidePipeline && slideVector) {
         slidePipeline.classList.toggle("active", view === "pipeline");
@@ -1176,10 +1283,28 @@
       }
     }
 
-    tabs.forEach((t) => t.addEventListener("click", () => setView(t.getAttribute("data-cache-view"))));
+    const tabArr = Array.from(tabs);
+    tabs.forEach((t, idx) => {
+      t.addEventListener("click", () => setView(t.getAttribute("data-cache-view")));
+      t.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabArr.length) % tabArr.length;
+          setView(tabArr[nextIdx].getAttribute("data-cache-view"), true);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          setView(tabArr[0].getAttribute("data-cache-view"), true);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          setView(tabArr[tabArr.length - 1].getAttribute("data-cache-view"), true);
+        }
+      });
+    });
     if (card) {
       card.addEventListener("mouseenter", () => { paused = true; });
       card.addEventListener("mouseleave", () => { paused = false; });
+      card.addEventListener("focusin", () => { paused = true; });
+      card.addEventListener("focusout", () => { paused = false; });
     }
 
     const stageOrder = ["l2", "l1", "miss"];
@@ -1447,14 +1572,19 @@ GET ${v1Base}/models`,
 
   function openCmdK() {
     if (!els.cmdkModal) return;
+    cmdkReturnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     els.cmdkModal.classList.remove("hidden");
     els.cmdkInput.value = "";
     cmdIndex = 0;
     renderCmdK("");
     setTimeout(() => els.cmdkInput.focus(), 10);
   }
-  function closeCmdK() {
+  function closeCmdK(restoreFocus = true) {
     if (els.cmdkModal) els.cmdkModal.classList.add("hidden");
+    if (restoreFocus && cmdkReturnFocusEl && document.contains(cmdkReturnFocusEl)) {
+      cmdkReturnFocusEl.focus();
+    }
+    cmdkReturnFocusEl = null;
   }
 
   function renderCmdK(q) {
@@ -1499,7 +1629,7 @@ GET ${v1Base}/models`,
     els.cmdkList.querySelectorAll("[data-cmd-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.getAttribute("data-cmd-idx"), 10);
-        closeCmdK();
+        closeCmdK(false);
         filteredCmds[idx]?.run();
       });
     });
@@ -1522,10 +1652,10 @@ GET ${v1Base}/models`,
       } else if (e.key === "Enter") {
         e.preventDefault();
         const target = filteredCmds[cmdIndex];
-        closeCmdK();
+        closeCmdK(false);
         target?.run();
       } else if (e.key === "Escape") {
-        closeCmdK();
+        closeCmdK(true);
       }
     });
   }
@@ -1547,11 +1677,11 @@ GET ${v1Base}/models`,
     }
     if (e.key === "Escape") {
       if (els.cmdkModal && !els.cmdkModal.classList.contains("hidden")) {
-        closeCmdK();
+        closeCmdK(true);
         return;
       }
       if (els.logsDrawer && !els.logsDrawer.classList.contains("is-closed")) {
-        setLogsDrawer(false);
+        setLogsDrawer(false, true);
         return;
       }
     }
@@ -1671,7 +1801,8 @@ GET ${v1Base}/models`,
         return;
       }
       document.getElementById("pubReqCount").textContent = UI.formatCount(d.requests_served);
-      document.getElementById("pubCachedMs").textContent = UI.formatMs(d.avg_cached_ms);
+      document.getElementById("pubCachedMs").textContent =
+        d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
       document.getElementById("pubFailovers").textContent = UI.formatCount(d.failovers_handled || 0);
       strip.classList.remove("hidden");
     } catch {

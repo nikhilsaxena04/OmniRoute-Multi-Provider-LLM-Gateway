@@ -11,6 +11,7 @@
   function formatMs(ms) {
     if (ms === null || ms === undefined || Number.isNaN(Number(ms))) return "—";
     const v = Number(ms);
+    if (v < 0.1) return "< 0.1 ms";
     if (v < 10) return `${v.toFixed(1)} ms`;
     return `${Math.round(v)} ms`;
   }
@@ -25,6 +26,7 @@
     const v = Number(usd);
     if (opts.perRequest) {
       if (v === 0) return "$0.00 / req";
+      if (v > 0 && v < 0.00001) return "<$0.00001 / req";
       return `$${v.toFixed(5)} / req`;
     }
     if (v > 0 && v < 0.01) return "<$0.01";

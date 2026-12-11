@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#07080a" id="metaThemeColor" />
   <title>OmniRoute</title>
   <link rel="icon" type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230B0D12'/%3E%3Cpath d='M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14' fill='none' stroke='%23F4F5F7' stroke-width='9.5'/%3E%3Cpath d='M5 64h19c16 0 24-26 44-26h27' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3Cpath d='M53 56c7 7 13 11 23 11h19' fill='none' stroke='%23E85325' stroke-width='10'/%3E%3C/svg%3E" />
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230B0D12'/%3E%3Cg transform='translate(50 50) scale(0.84) translate(-50 -50)'%3E%3Cpath d='M12 24.5 H31.5 Q39 24.5 43.2 31.2 L51 43.4 Q54.8 49.4 62 49.4 H82' fill='none' stroke='%23E85325' stroke-width='10.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 75.5 H31.5 Q39 75.5 43.2 68.8 L51 56.6 Q54.8 50.6 62 50.6 H82' fill='none' stroke='%23FFFFFF' stroke-width='10.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='83.5' cy='50' r='11' fill='%2322C55E'/%3E%3C/g%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,6 +17,15 @@
 </head>
 
 <body>
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+    <defs>
+      <symbol id="omnirouteLogoMark" viewBox="0 0 100 100">
+        <path d="M12 24.5 H31.5 Q39 24.5 43.2 31.2 L51 43.4 Q54.8 49.4 62 49.4 H82" stroke="#E85325" stroke-width="10.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12 75.5 H31.5 Q39 75.5 43.2 68.8 L51 56.6 Q54.8 50.6 62 50.6 H82" stroke="currentColor" stroke-width="10.8" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="83.5" cy="50" r="11" fill="#22C55E" />
+      </symbol>
+    </defs>
+  </svg>
   <!-- Full-site live night highway cinema backdrop (fades calm when workspace enters) -->
   <canvas id="heroCinemaCanvas" class="site-cinema-canvas" aria-hidden="true"></canvas>
   <div class="site-cinema-veil" aria-hidden="true"></div>
@@ -36,14 +45,8 @@
     <div class="top-nav-capsule">
       <a href="#hero" class="brand">
         <span class="brand-glyph" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
-            <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-            <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-            <path d="M82 48v10" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-            <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-            <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" stroke-linecap="butt" />
-            <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
-            <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" stroke-linecap="butt" />
+          <svg width="24" height="24" viewBox="0 0 100 100" fill="none">
+            <use href="#omnirouteLogoMark" />
           </svg>
         </span>
         <span class="brand-name">OmniRoute</span>
@@ -53,6 +56,7 @@
         <a href="#console" data-jump-tab="playground">Playground</a>
         <a href="#console" data-jump-tab="compare">Compare</a>
         <a href="#landing-code">Connect</a>
+        <a href="/case-study.pdf" target="_blank" rel="noopener">Case Study &#8599;</a>
       </nav>
 
       <div class="nav-actions">
@@ -148,9 +152,9 @@
               <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg"
                 role="img"
                 aria-label="Example OmniRoute routing topology from OpenAI request through L2 semantic cache to active providers">
-                <path d="M 148 130 L 204 130" stroke="#22C55E" stroke-width="1.6" stroke-opacity="0.85" />
+                <path d="M 156 130 L 204 130" stroke="#22C55E" stroke-width="1.6" stroke-opacity="0.85" />
                 <circle r="3" fill="#4ADE80">
-                  <animateMotion dur="1.8s" repeatCount="indefinite" path="M 148 130 L 204 130" />
+                  <animateMotion dur="1.8s" repeatCount="indefinite" path="M 156 130 L 204 130" />
                 </circle>
 
                 <path d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.4" stroke-opacity="0.8" />
@@ -165,10 +169,10 @@
                   <animateMotion dur="2.8s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 158, 424 158" />
                 </circle>
 
-                <g transform="translate(10, 106)">
-                  <rect width="138" height="48" rx="7" fill="#11141B" stroke="#2B313F" />
-                  <text x="12" y="21" fill="#F2F4F8" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">POST /v1/chat</text>
-                  <text x="12" y="36" fill="#7D8596" font-family="JetBrains Mono, monospace" font-size="8.5">OpenAI wire</text>
+                <g transform="translate(6, 106)">
+                  <rect width="150" height="48" rx="7" fill="#11141B" stroke="#2B313F" />
+                  <text x="11" y="21" fill="#F2F4F8" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="600">POST /v1/chat/completions</text>
+                  <text x="11" y="36" fill="#7D8596" font-family="JetBrains Mono, monospace" font-size="8.5">OpenAI wire</text>
                 </g>
 
                 <g transform="translate(204, 98)">
@@ -379,8 +383,8 @@
           <div class="arch-meta-row">
             <span class="arch-index">02 / Semantic cache</span>
             <div class="tile-mode-switch" role="tablist" aria-label="Cache visualization mode">
-              <button type="button" class="tile-tab active" data-cache-view="pipeline" role="tab" aria-selected="true">Pipeline</button>
-              <button type="button" class="tile-tab" data-cache-view="vector" role="tab" aria-selected="false">Vector</button>
+              <button type="button" class="tile-tab active" id="tabPipeline" data-cache-view="pipeline" role="tab" aria-selected="true" aria-controls="cacheSlidePipeline">Pipeline</button>
+              <button type="button" class="tile-tab" id="tabVector" data-cache-view="vector" role="tab" aria-selected="false" aria-controls="cacheSlideVector" tabindex="-1">Vector</button>
             </div>
           </div>
 
@@ -391,7 +395,7 @@
 
           <div class="cache-tile-stage">
             <!-- View A: 3-Stage Cache Pipeline -->
-            <div class="cache-slide active" id="cacheSlidePipeline">
+            <div class="cache-slide active" id="cacheSlidePipeline" role="tabpanel" aria-labelledby="tabPipeline">
               <div class="cache-viz">
                 <div class="cache-stages" id="bentoCacheStages">
                   <div class="c-stage" data-stage="l1">
@@ -444,7 +448,7 @@
             </div>
 
             <!-- View B: Mathematically Accurate Angular Wedge from Origin (Illustrative 2D Projection) -->
-            <div class="cache-slide" id="cacheSlideVector">
+            <div class="cache-slide" id="cacheSlideVector" role="tabpanel" aria-labelledby="tabVector">
               <div class="vector-proj-stage">
                 <svg class="vector-proj-svg" viewBox="0 0 440 226" fill="none" xmlns="http://www.w3.org/2000/svg"
                   role="img" aria-label="2D cosine embedding projection showing angular hit wedge from origin">
@@ -535,14 +539,8 @@
         <!-- Left Sidebar (no 1-5 number badges; shortcuts on hover only) -->
         <aside class="app-sidebar">
           <div class="sidebar-brand">
-            <svg width="20" height="20" viewBox="0 0 100 100" fill="none">
-              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
-              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
-              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
-              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
-              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
-              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
-              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
+            <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
+              <use href="#omnirouteLogoMark" />
             </svg>
             <span>OmniRoute</span>
           </div>
@@ -729,7 +727,7 @@
                     </label>
 
                     <button type="submit" class="btn-vermilion" id="sendChatBtn">
-                      Send <kbd><span class="mod-key">Ctrl</span> &crarr;</kbd>
+                      Send <kbd title="Enter sends · Ctrl/Cmd+Enter also submits">&crarr;</kbd>
                     </button>
                   </div>
                 </form>
@@ -740,7 +738,7 @@
                     <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
                   </div>
                   <div class="resp-card-body" id="chatOutput">
-                    <span class="placeholder-txt">Send a prompt above or click Run demo to inspect live streaming output, semantic cache recall, and failover traces.</span>
+                    <span class="placeholder-txt">Send a prompt above or click <button type="button" class="inline-demo-trigger" id="emptyStateRunDemoBtn">Run demo</button> to inspect live streaming output, semantic cache recall, and failover traces.</span>
                   </div>
                   <div class="resp-card-foot" id="respTelemetryFoot">
                     <span>Waiting for request</span>
@@ -872,8 +870,9 @@
                 <span class="pane-label">Active providers</span>
                 <span class="pane-hint" style="margin-left: 8px;">Outages simulated here stay isolated to your session</span>
               </div>
-              <button type="button" class="btn-subtle-xs" id="resetAllCircuitsBtn">Reset all circuits</button>
+              <button type="button" class="btn-subtle-xs" id="resetAllCircuitsBtn" disabled title="All circuits are currently closed">Reset all circuits</button>
             </div>
+            <div class="providers-action-note hidden" id="providersActionNote" role="status" aria-live="polite"></div>
 
             <div class="data-table-wrap">
               <table class="data-table">
@@ -901,11 +900,11 @@
           <div class="tab-view" id="view-connect">
             <div class="sdk-split">
               <div class="sdk-code-card">
-                <div class="sdk-tabs" id="codeTabs">
-                  <button type="button" class="sdk-tab active" data-lang="python">Python</button>
-                  <button type="button" class="sdk-tab" data-lang="node">TypeScript</button>
-                  <button type="button" class="sdk-tab" data-lang="curl">cURL</button>
-                  <button type="button" class="sdk-tab" data-lang="cursor">Cursor</button>
+                <div class="sdk-tabs" id="codeTabs" role="tablist" aria-label="Connect SDK language tabs">
+                  <button type="button" class="sdk-tab active" data-lang="python" role="tab" aria-selected="true">Python</button>
+                  <button type="button" class="sdk-tab" data-lang="node" role="tab" aria-selected="false">TypeScript</button>
+                  <button type="button" class="sdk-tab" data-lang="curl" role="tab" aria-selected="false">cURL</button>
+                  <button type="button" class="sdk-tab" data-lang="cursor" role="tab" aria-selected="false">Cursor</button>
                   <button type="button" class="btn-subtle-xs ml-auto" id="copyCodeBtn">Copy</button>
                 </div>
                 <pre class="sdk-pre"><code id="codeBlock"></code></pre>
@@ -1048,14 +1047,8 @@
       <div class="footer-center">
         <a href="#hero" class="brand footer-brand">
           <span class="brand-glyph" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
-              <path d="M18 54V28a14 14 0 0 1 14-14h13" stroke="currentColor" stroke-width="10" />
-              <path d="M55 14h13a14 14 0 0 1 14 14v3" stroke="currentColor" stroke-width="10" />
-              <path d="M82 48v10" stroke="currentColor" stroke-width="10" />
-              <path d="M18 74a14 14 0 0 0 14 14h13" stroke="currentColor" stroke-width="10" />
-              <path d="M55 88h13a14 14 0 0 0 14-14" stroke="currentColor" stroke-width="10" />
-              <path d="M4 64h20c16 0 24-26 44-26h28" stroke="#E85325" stroke-width="10.5" />
-              <path d="M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="10.5" />
+            <svg width="24" height="24" viewBox="0 0 100 100" fill="none">
+              <use href="#omnirouteLogoMark" />
             </svg>
           </span>
           <span class="brand-name">OmniRoute</span>
@@ -1088,6 +1081,15 @@
             </svg>
             <span>nikhilsaxenaworks@gmail.com</span>
           </a>
+          <span class="footer-sep" aria-hidden="true">&middot;</span>
+          <a href="/case-study.pdf" target="_blank" rel="noopener" class="footer-social-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+            <span>Case Study</span>
+          </a>
         </div>
 
         <div class="footer-colophon">
@@ -1114,11 +1116,8 @@
       <div class="cmdk-list" id="cmdkList"></div>
       <div class="cmdk-foot">
         <span class="cmdk-foot-brand">
-          <svg width="13" height="13" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-            <path
-              d="M18 54V28a14 14 0 0 1 14-14h13M55 14h13a14 14 0 0 1 14 14v3M82 48v10M18 74a14 14 0 0 0 14 14h13M55 88h13a14 14 0 0 0 14-14"
-              stroke="currentColor" stroke-width="11" />
-            <path d="M4 64h20c16 0 24-26 44-26h28M53 56c7 7 13 11 23 11h20" stroke="#E85325" stroke-width="11" />
+          <svg width="15" height="15" viewBox="0 0 100 100" fill="none" style="color:var(--ink)" aria-hidden="true">
+            <use href="#omnirouteLogoMark" />
           </svg>
           <span id="cmdkCountLabel">OmniRoute Actions</span>
         </span>
