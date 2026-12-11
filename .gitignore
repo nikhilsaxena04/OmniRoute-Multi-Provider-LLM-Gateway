@@ -55,11 +55,18 @@ qa_*.png
 # Static analysis & tooling caches
 .scannerwork/
 .sonarqube/
+sonar-project.properties.local
 .semgrep/
-semgrep.sarif
+*.sarif
 .knip.cache/
+knip-report.*
+playwright-report/
+test-results/
+.eslintcache
 node_modules/
 scripts/shots/package-lock.json
+dist/
+build/
 
 # Personal Docs
 learning_log.md
