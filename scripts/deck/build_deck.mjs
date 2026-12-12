@@ -359,7 +359,7 @@ function buildHtml(isOg = false) {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>OmniRoute — Case Study</title>
+  <title>OmniRoute - Case Study</title>
   <style>
     ${embeddedFonts}
     :root {
