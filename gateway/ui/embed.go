@@ -9,12 +9,11 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf
+//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf favicon.ico favicon.svg
 var assets embed.FS
 
-// CaseStudyHandler serves the embedded case-study PDF inline so browsers open it in a tab.
-func CaseStudyHandler() http.Handler {
-	data, err := assets.ReadFile("omniroute-case-study.pdf")
+func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl string) http.Handler {
+	data, err := assets.ReadFile(fileName)
 	if err != nil {
 		panic(err)
 	}
@@ -23,12 +22,38 @@ func CaseStudyHandler() http.Handler {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Disposition", `inline; filename="omniroute-case-study.pdf"`)
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		if contentDisposition != "" {
+			w.Header().Set("Content-Disposition", contentDisposition)
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		http.ServeContent(w, r, "omniroute-case-study.pdf", time.Time{}, bytes.NewReader(data))
+		if cacheControl != "" {
+			w.Header().Set("Cache-Control", cacheControl)
+		}
+		http.ServeContent(w, r, fileName, time.Time{}, bytes.NewReader(data))
 	})
+}
+
+// CaseStudyHandler serves the embedded case-study PDF inline so browsers open it in a tab.
+func CaseStudyHandler() http.Handler {
+	return serveEmbeddedFile(
+		"omniroute-case-study.pdf",
+		"application/pdf",
+		`inline; filename="omniroute-case-study.pdf"`,
+		"public, max-age=3600",
+	)
+}
+
+// FaviconHandler serves the embedded multi-resolution ICO icon for browser tabs and PDF viewers.
+func FaviconHandler() http.Handler {
+	return serveEmbeddedFile("favicon.ico", "image/x-icon", "", "public, max-age=86400")
+}
+
+// FaviconSVGHandler serves the crisp SVG brand icon.
+func FaviconSVGHandler() http.Handler {
+	return serveEmbeddedFile("favicon.svg", "image/svg+xml; charset=utf-8", "", "public, max-age=86400")
 }
 
 // Handler serves the embedded zero-dependency OmniRoute Switchboard UI at / and /ui/*.
@@ -39,6 +64,8 @@ func Handler() http.Handler {
 	}
 	fileServer := http.FileServer(http.FS(sub))
 	pdfHandler := CaseStudyHandler()
+	icoHandler := FaviconHandler()
+	svgHandler := FaviconSVGHandler()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -48,8 +75,15 @@ func Handler() http.Handler {
 			path = strings.TrimPrefix(path, "/ui")
 		}
 
-		if path == "/case-study.pdf" || path == "/omniroute-case-study.pdf" {
+		switch path {
+		case "/case-study.pdf", "/omniroute-case-study.pdf":
 			pdfHandler.ServeHTTP(w, r)
+			return
+		case "/favicon.ico":
+			icoHandler.ServeHTTP(w, r)
+			return
+		case "/favicon.svg":
+			svgHandler.ServeHTTP(w, r)
 			return
 		}
 

@@ -36,3 +36,30 @@ func TestCaseStudyHandlerServesInlinePDF(t *testing.T) {
 	}
 }
 
+func TestFaviconHandlersServeBrandIcons(t *testing.T) {
+	icoReq := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
+	icoRec := httptest.NewRecorder()
+	FaviconHandler().ServeHTTP(icoRec, icoReq)
+	if icoRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /favicon.ico, got %d", icoRec.Code)
+	}
+	if ct := icoRec.Header().Get("Content-Type"); ct != "image/x-icon" {
+		t.Fatalf("expected image/x-icon, got %q", ct)
+	}
+	if len(icoRec.Body.Bytes()) < 4 || !bytes.Equal(icoRec.Body.Bytes()[:4], []byte{0, 0, 1, 0}) {
+		t.Fatalf("expected valid ICO header 00 00 01 00")
+	}
+
+	svgReq := httptest.NewRequest(http.MethodGet, "/favicon.svg", nil)
+	svgRec := httptest.NewRecorder()
+	FaviconSVGHandler().ServeHTTP(svgRec, svgReq)
+	if svgRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /favicon.svg, got %d", svgRec.Code)
+	}
+	if ct := svgRec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "image/svg+xml") {
+		t.Fatalf("expected image/svg+xml, got %q", ct)
+	}
+	if !strings.Contains(svgRec.Body.String(), "<svg") {
+		t.Fatalf("expected SVG markup in /favicon.svg response")
+	}
+}

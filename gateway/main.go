@@ -206,8 +206,10 @@ func main() {
 	// Prometheus Metrics
 	mux.Handle("/metrics", promhttp.Handler())
 
-	// Embedded Case Study PDF (inline browser view)
+	// Embedded Case Study PDF (inline browser view) & root favicons
 	mux.Handle("/case-study.pdf", ui.CaseStudyHandler())
+	mux.Handle("/favicon.ico", ui.FaviconHandler())
+	mux.Handle("/favicon.svg", ui.FaviconSVGHandler())
 
 	// Embedded Zero-Dependency Control-Plane Web UI (/ and /ui/*)
 	if cfg.UIEnabled {
