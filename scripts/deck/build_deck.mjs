@@ -178,7 +178,7 @@ function buildHtml(isOg = false) {
       <div class="s4-head">
         <div>
           <div class="eyebrow">04 / WALKTHROUGH</div>
-          <h1 class="h1-lg">Four steps prove <span class="dim">the whole loop.</span></h1>
+          <h1 class="h1-lg">Four steps prove<br><span class="dim">the whole loop.</span></h1>
         </div>
         <p class="body-lg s4-sub">The 30s guided demo finishes live in <span class="vermilion-inline">~6.4 seconds</span> without an API key.</p>
       </div>
