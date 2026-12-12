@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf favicon.ico favicon.svg
+//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg
 var assets embed.FS
 
 func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl string) http.Handler {
@@ -46,6 +46,11 @@ func CaseStudyHandler() http.Handler {
 	)
 }
 
+// CaseStudyPageHandler serves the branded HTML viewer wrapper for /case-study with favicon support.
+func CaseStudyPageHandler() http.Handler {
+	return serveEmbeddedFile("case-study.html", "text/html; charset=utf-8", "", "no-store, no-cache, must-revalidate")
+}
+
 // FaviconHandler serves the embedded multi-resolution ICO icon for browser tabs and PDF viewers.
 func FaviconHandler() http.Handler {
 	return serveEmbeddedFile("favicon.ico", "image/x-icon", "", "public, max-age=86400")
@@ -64,6 +69,7 @@ func Handler() http.Handler {
 	}
 	fileServer := http.FileServer(http.FS(sub))
 	pdfHandler := CaseStudyHandler()
+	pdfPageHandler := CaseStudyPageHandler()
 	icoHandler := FaviconHandler()
 	svgHandler := FaviconSVGHandler()
 
@@ -76,6 +82,9 @@ func Handler() http.Handler {
 		}
 
 		switch path {
+		case "/case-study", "/case-study/":
+			pdfPageHandler.ServeHTTP(w, r)
+			return
 		case "/case-study.pdf", "/omniroute-case-study.pdf":
 			pdfHandler.ServeHTTP(w, r)
 			return

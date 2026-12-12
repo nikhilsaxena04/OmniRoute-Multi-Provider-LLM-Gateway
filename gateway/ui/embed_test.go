@@ -63,3 +63,22 @@ func TestFaviconHandlersServeBrandIcons(t *testing.T) {
 		t.Fatalf("expected SVG markup in /favicon.svg response")
 	}
 }
+
+func TestCaseStudyPageHandlerServesBrandedWrapper(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/case-study", nil)
+	rec := httptest.NewRecorder()
+	CaseStudyPageHandler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /case-study, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("expected text/html for /case-study, got %q", ct)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`<link rel="icon"`, `/favicon.svg`, `/favicon.ico`, `/case-study.pdf`, `OmniRoute`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("expected /case-study HTML to contain %q", want)
+		}
+	}
+}

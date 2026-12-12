@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07080a" />
+  <title>OmniRoute — Case Study</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07080a;
+      color: #f4f5f7;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .pdf-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    .pdf-fallback {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+    }
+    .pdf-fallback p {
+      margin: 0;
+      color: #a2a8b5;
+      font-size: 15px;
+      max-width: 420px;
+      line-height: 1.5;
+    }
+    .pdf-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      background: #e85325;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <object data="/case-study.pdf" type="application/pdf" class="pdf-frame" aria-label="OmniRoute Design & Engineering Case Study PDF">
+    <div class="pdf-fallback">
+      <img src="/favicon.svg" width="40" height="40" alt="OmniRoute" />
+      <p>Inline PDF preview is unavailable in this browser. Open or download the 8-slide deck directly below.</p>
+      <a class="pdf-btn" href="/case-study.pdf">Open Case Study PDF</a>
+    </div>
+  </object>
+</body>
+</html>
+
