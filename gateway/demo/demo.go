@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"math"
@@ -248,6 +249,11 @@ type Manager struct {
 	cachedCount         atomic.Int64
 	cachedLatencyMicros atomic.Int64
 	failoversHandled    atomic.Int64
+
+	statsStore PublicStatsStore
+	pendingMu  sync.Mutex
+	pending    publicStatsSnapshot
+	flushCh    chan struct{}
 }
 
 func NewManager(demoMode bool) *Manager {
@@ -256,6 +262,98 @@ func NewManager(demoMode bool) *Manager {
 		sessions:  make(map[string]*Session),
 		ipBuckets: make(map[string]*ipBucket),
 	}
+}
+
+// AttachStatsStore loads persisted lifetime totals and flushes future increments asynchronously.
+func (m *Manager) AttachStatsStore(store PublicStatsStore) {
+	if m == nil || store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if snap, err := store.Load(ctx); err == nil {
+		if snap.RequestsServed > 0 {
+			m.totalRequests.Add(snap.RequestsServed)
+		}
+		if snap.CachedCount > 0 {
+			m.cachedCount.Add(snap.CachedCount)
+		}
+		if snap.CachedLatencyMicros > 0 {
+			m.cachedLatencyMicros.Add(snap.CachedLatencyMicros)
+		}
+		if snap.FailoversHandled > 0 {
+			m.failoversHandled.Add(snap.FailoversHandled)
+		}
+	}
+	m.pendingMu.Lock()
+	m.statsStore = store
+	m.flushCh = make(chan struct{}, 1)
+	m.pendingMu.Unlock()
+
+	go func() {
+		for range m.flushCh {
+			time.Sleep(300 * time.Millisecond)
+			fctx, fcancel := context.WithTimeout(context.Background(), 4*time.Second)
+			_ = m.FlushStats(fctx)
+			fcancel()
+		}
+	}()
+}
+
+func (m *Manager) recordPublicDelta(d publicStatsSnapshot) {
+	m.totalRequests.Add(d.RequestsServed)
+	if d.CachedCount > 0 {
+		m.cachedCount.Add(d.CachedCount)
+		m.cachedLatencyMicros.Add(d.CachedLatencyMicros)
+	}
+	if d.FailoversHandled > 0 {
+		m.failoversHandled.Add(d.FailoversHandled)
+	}
+
+	m.pendingMu.Lock()
+	store := m.statsStore
+	if store == nil {
+		m.pendingMu.Unlock()
+		return
+	}
+	m.pending.RequestsServed += d.RequestsServed
+	m.pending.CachedCount += d.CachedCount
+	m.pending.CachedLatencyMicros += d.CachedLatencyMicros
+	m.pending.FailoversHandled += d.FailoversHandled
+	ch := m.flushCh
+	m.pendingMu.Unlock()
+
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// FlushStats writes any queued public stat increments to the attached store.
+func (m *Manager) FlushStats(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.pendingMu.Lock()
+	store := m.statsStore
+	delta := m.pending
+	m.pending = publicStatsSnapshot{}
+	m.pendingMu.Unlock()
+	if store == nil || (delta == publicStatsSnapshot{}) {
+		return nil
+	}
+	err := store.Add(ctx, delta)
+	if err != nil {
+		m.pendingMu.Lock()
+		m.pending.RequestsServed += delta.RequestsServed
+		m.pending.CachedCount += delta.CachedCount
+		m.pending.CachedLatencyMicros += delta.CachedLatencyMicros
+		m.pending.FailoversHandled += delta.FailoversHandled
+		m.pendingMu.Unlock()
+	}
+	return err
 }
 
 func isValidSessionID(sid string) bool {
@@ -524,14 +622,15 @@ func (m *Manager) RecordChat(sid string, ev RequestEvent) {
 	if m == nil {
 		return
 	}
-	m.totalRequests.Add(1)
+	delta := publicStatsSnapshot{
+		RequestsServed:   1,
+		FailoversHandled: int64(ev.FailoverCount),
+	}
 	if ev.Cache == "EXACT_HIT" || ev.Cache == "SEMANTIC_HIT" {
-		m.cachedCount.Add(1)
-		m.cachedLatencyMicros.Add(int64(ev.LatencyMs * 1000))
+		delta.CachedCount = 1
+		delta.CachedLatencyMicros = int64(ev.LatencyMs * 1000)
 	}
-	if ev.FailoverCount > 0 {
-		m.failoversHandled.Add(int64(ev.FailoverCount))
-	}
+	m.recordPublicDelta(delta)
 
 	if sid == "" {
 		return
@@ -582,7 +681,7 @@ func (m *Manager) RecordCompare(sid string, wallMs float64, prompt string, resul
 	if m == nil {
 		return
 	}
-	m.totalRequests.Add(1)
+	m.recordPublicDelta(publicStatsSnapshot{RequestsServed: 1})
 	if sid == "" {
 		return
 	}

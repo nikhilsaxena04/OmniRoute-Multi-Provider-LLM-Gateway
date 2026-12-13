@@ -117,6 +117,7 @@ func main() {
 	cacheEngine := cache.NewEngine(cfg.Cache)
 	embedder := cache.SelectEmbedder(cfg.Cache.Embedding)
 	demoMgr := demo.NewManager(cfg.DemoMode)
+	demoMgr.AttachStatsStore(demo.NewStatsStoreFromEnv())
 	clientLimiter := middleware.NewClientRateLimiter(cfg.Routing.ClientRateLimitRPM, cfg.Routing.ClientBurst)
 
 	supabaseLogger := middleware.NewSupabaseLogger(
@@ -274,6 +275,9 @@ func main() {
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		slog.Error("Server forced to shutdown", "error", err)
+	}
+	if err := demoMgr.FlushStats(shutdownCtx); err != nil {
+		slog.Warn("Failed to flush public stats on shutdown", "error", err)
 	}
 	slog.Info("Server exited properly")
 }
