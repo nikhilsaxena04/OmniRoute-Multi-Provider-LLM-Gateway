@@ -2,7 +2,7 @@
 
 # OmniRoute
 
-**Single-binary LLM gateway in Go — OpenAI-compatible API, automatic failover, and a two-tier semantic cache.**
+**Single-binary LLM gateway in Go, OpenAI-compatible API, automatic failover, and a two-tier semantic cache.**
 
 Point any OpenAI SDK at OmniRoute to route across providers, fail over mid-request, and serve repeated or paraphrased prompts from cache at $0. Runs out of the box with no API keys.
 
