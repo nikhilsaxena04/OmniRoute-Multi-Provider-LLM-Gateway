@@ -1768,13 +1768,12 @@ GET ${v1Base}/models`,
     }
   }
 
-  let ghStarRetryDone = false;
-
-  function applyGitHubStars(stars) {
+  function applyGitHubStars(stars, persist = true) {
     const badge = document.getElementById("githubStarBadge");
     if (!badge || typeof stars !== "number" || stars <= 0) return;
     badge.textContent = `★ ${UI.formatCount(stars)}`;
     badge.classList.remove("hidden");
+    if (!persist) return;
     try {
       localStorage.setItem("omniroute_gh_stars", JSON.stringify({ stars, ts: Date.now() }));
     } catch {}
@@ -1791,9 +1790,6 @@ GET ${v1Base}/models`,
       const d = await res.json();
       if (d && typeof d.github_stars === "number" && d.github_stars > 0) {
         applyGitHubStars(d.github_stars);
-      } else if (!ghStarRetryDone) {
-        ghStarRetryDone = true;
-        setTimeout(refreshPublicStats, 1800);
       }
       if (!strip) return;
       if (!d || !d.requests_served) {
@@ -1810,14 +1806,19 @@ GET ${v1Base}/models`,
     }
   }
 
-  function fetchGitHubStars() {
+  async function fetchGitHubStars() {
     try {
-      const cached = localStorage.getItem("omniroute_gh_stars");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Date.now() - parsed.ts < 30 * 60 * 1000 && typeof parsed.stars === "number" && parsed.stars > 0) {
-          applyGitHubStars(parsed.stars);
-        }
+      const cached = JSON.parse(localStorage.getItem("omniroute_gh_stars") || "null");
+      if (cached && typeof cached.stars === "number" && cached.stars > 0) {
+        applyGitHubStars(cached.stars, false);
+        if (Date.now() - cached.ts < 30 * 60 * 1000) return;
+      }
+    } catch {}
+    try {
+      const res = await fetch("https://api.github.com/repos/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway");
+      const data = res.ok ? await res.json() : null;
+      if (data && typeof data.stargazers_count === "number" && data.stargazers_count > 0) {
+        applyGitHubStars(data.stargazers_count);
       }
     } catch {}
   }
