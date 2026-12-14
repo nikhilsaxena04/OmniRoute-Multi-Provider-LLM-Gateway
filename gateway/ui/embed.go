@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg
+//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg og.png
 var assets embed.FS
 
 func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl string) http.Handler {
@@ -61,6 +61,11 @@ func FaviconSVGHandler() http.Handler {
 	return serveEmbeddedFile("favicon.svg", "image/svg+xml; charset=utf-8", "", "public, max-age=86400")
 }
 
+// OGImageHandler serves the 1200x630 OpenGraph preview banner for link shares.
+func OGImageHandler() http.Handler {
+	return serveEmbeddedFile("og.png", "image/png", "", "public, max-age=86400")
+}
+
 // Handler serves the embedded zero-dependency OmniRoute Switchboard UI at / and /ui/*.
 func Handler() http.Handler {
 	sub, err := fs.Sub(assets, ".")
@@ -72,6 +77,7 @@ func Handler() http.Handler {
 	pdfPageHandler := CaseStudyPageHandler()
 	icoHandler := FaviconHandler()
 	svgHandler := FaviconSVGHandler()
+	ogHandler := OGImageHandler()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -93,6 +99,9 @@ func Handler() http.Handler {
 			return
 		case "/favicon.svg":
 			svgHandler.ServeHTTP(w, r)
+			return
+		case "/og.png":
+			ogHandler.ServeHTTP(w, r)
 			return
 		}
 

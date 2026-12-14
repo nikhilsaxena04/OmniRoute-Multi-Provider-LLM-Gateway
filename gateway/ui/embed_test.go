@@ -76,9 +76,41 @@ func TestCaseStudyPageHandlerServesBrandedWrapper(t *testing.T) {
 		t.Fatalf("expected text/html for /case-study, got %q", ct)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`<link rel="icon"`, `/favicon.svg`, `/favicon.ico`, `/case-study.pdf`, `OmniRoute`} {
+	for _, want := range []string{`<link rel="icon"`, `/favicon.svg`, `/favicon.ico`, `/case-study.pdf`, `og:image`, `OmniRoute`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("expected /case-study HTML to contain %q", want)
+		}
+	}
+}
+
+func TestOGImageAndIndexMetadata(t *testing.T) {
+	ogRec := httptest.NewRecorder()
+	OGImageHandler().ServeHTTP(ogRec, httptest.NewRequest(http.MethodGet, "/og.png", nil))
+	if ogRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /og.png, got %d", ogRec.Code)
+	}
+	if ct := ogRec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("expected image/png for /og.png, got %q", ct)
+	}
+	if !bytes.HasPrefix(ogRec.Body.Bytes(), []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
+		t.Fatalf("expected valid PNG header in /og.png")
+	}
+
+	idxRec := httptest.NewRecorder()
+	Handler().ServeHTTP(idxRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if idxRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /, got %d", idxRec.Code)
+	}
+	html := idxRec.Body.String()
+	for _, want := range []string{
+		`property="og:title" content="OmniRoute — Built to route past outages"`,
+		`property="og:image" content="https://omniroute.cohire.works/og.png"`,
+		`property="og:image:width" content="1200"`,
+		`property="og:image:height" content="630"`,
+		`name="twitter:card" content="summary_large_image"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("expected index.html to contain %q", want)
 		}
 	}
 }
