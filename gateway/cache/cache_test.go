@@ -116,3 +116,24 @@ func TestTwoTierCache_ExactAndSemanticParaphrase(t *testing.T) {
 		t.Fatalf("unexpected cache stats: %+v", stats)
 	}
 }
+
+func TestTwoTierCache_NoSubstringConceptCollision(t *testing.T) {
+	eng := newTestCacheEngine()
+	ctx := context.Background()
+
+	sqlReq := provider.ChatRequest{
+		Model:    "auto",
+		Messages: []provider.Message{{Role: "user", Content: "What is SQL?"}},
+	}
+	eng.Store(ctx, "tenant-a", sqlReq, "", &provider.Response{
+		Text: "SQL stands for Structured Query Language.", Provider: "velocity_wafer_8b", Model: "omni-demo-fast",
+	})
+
+	nosqlRes := eng.Lookup(ctx, "tenant-a", provider.ChatRequest{
+		Model:    "auto",
+		Messages: []provider.Message{{Role: "user", Content: "What is NoSQL?"}},
+	}, "", 0)
+	if nosqlRes.Outcome != OutcomeMiss {
+		t.Fatalf("expected MISS for NoSQL after caching SQL, got %s (sim=%.3f)", nosqlRes.Outcome, nosqlRes.Similarity)
+	}
+}

@@ -126,6 +126,9 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req ChatRequest) (*Respon
 	inTok := result.Usage.PromptTokens
 	outTok := result.Usage.CompletionTokens
 	text := result.Choices[0].Message.Content
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("%s returned empty completion", p.name)
+	}
 	if inTok == 0 {
 		inTok = EstimateTokens(req.LastUserPrompt())
 	}
@@ -175,6 +178,7 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	emittedText := false
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -218,6 +222,9 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 			c.InputTokens = chunk.Usage.PromptTokens
 			c.OutputTokens = chunk.Usage.CompletionTokens
 		}
+		if c.Text != "" {
+			emittedText = true
+		}
 		if c.Text != "" || c.InputTokens > 0 || c.OutputTokens > 0 || c.FinishReason != "" {
 			select {
 			case out <- c:
@@ -229,6 +236,9 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("error reading stream: %w", err)
+	}
+	if !emittedText {
+		return fmt.Errorf("%s stream ended without emitting content", p.name)
 	}
 	return nil
 }

@@ -6,6 +6,8 @@ import (
 	"hash/fnv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/nikhilsaxena04/omni-router/config"
 )
@@ -48,10 +50,11 @@ func (p *DemoProvider) targetLatency(prompt string) time.Duration {
 }
 
 type knowledgeEntry struct {
-	triggers []string
-	concise  string
-	balanced string
-	detailed string
+	triggers  []string
+	shortOnly bool // true for greetings/small-talk so code snippets or longer questions never false-trigger
+	concise   string
+	balanced  string
+	detailed  string
 }
 
 var benchmarkKnowledge = []knowledgeEntry{
@@ -80,7 +83,7 @@ var benchmarkKnowledge = []knowledgeEntry{
 		detailed: "Paris is the capital and most populous city of France, serving as its political, economic, and cultural center since the 10th century.",
 	},
 	{
-		triggers: []string{"sql stand for", "what is sql"},
+		triggers: []string{"sql stand for", "sql stands for", "what is sql"},
 		concise:  "SQL stands for Structured Query Language, the standard declarative language for relational databases.",
 		balanced: "SQL stands for Structured Query Language, used to define schemas, query tables, and enforce ACID transactions in relational database systems.",
 		detailed: "SQL stands for Structured Query Language (standardized by ANSI/ISO), designed for relational algebra queries, indexing, and transactional data management.",
@@ -92,7 +95,7 @@ var benchmarkKnowledge = []knowledgeEntry{
 		detailed: "Sliding-window circuit breakers evict stale failure timestamps using a two-pointer cutoff (`now - window`). When failures reach threshold, the circuit opens to shed dead upstreams, then admits exactly one HALF_OPEN probe after cooldown to verify recovery.",
 	},
 	{
-		triggers: []string{"semantic cach", "cosine similarity", "vector cach"},
+		triggers: []string{"semantic cache", "semantic caching", "cosine similarity", "vector cache", "vector caching"},
 		concise:  "Semantic caching embeds normalized prompts into unit vectors and serves cached completions when cosine similarity exceeds a strict partition-scoped threshold.",
 		balanced: "Two-tier LLM caching pairs an L1 SHA-256 exact match (<1ms, $0) with an L2 semantic vector lookup that matches paraphrased prompts via cosine similarity while isolating tenants and system prompts.",
 		detailed: "Semantic caching embeds incoming queries into L2-normalized vectors so cosine similarity reduces to a fast dot product (`u . v >= tau`). Scoping lookups by `sha256(tenant | model | system_prompt)` prevents cross-tenant leakage while cutting repetitive LLM spend by 30-70%.",
@@ -110,7 +113,7 @@ var benchmarkKnowledge = []knowledgeEntry{
 		detailed: "Under the CAP theorem, network partitions are inevitable, forcing distributed systems to trade off linearizable Consistency against continuous Availability (choosing CP like Raft/etcd or AP like Dynamo-style stores).",
 	},
 	{
-		triggers: []string{"quantum computing", "qubit"},
+		triggers: []string{"quantum computing", "quantum computer", "quantum computers", "qubit"},
 		concise:  "Quantum computers manipulate qubits in superposition and entanglement to evaluate interfering probability amplitudes faster than classical bits on specific algebraic and simulation problems.",
 		balanced: "Quantum computing uses qubits that exist in linear superpositions of 0 and 1 and leverage entanglement + interference to accelerate tasks like factoring (Shor), search (Grover), and molecular simulation.",
 		detailed: "Unlike classical bits restricted to {0, 1}, quantum computers evolve unitary gates across entangled N-qubit state vectors in a 2^N Hilbert space, collapsing constructive interference onto high-probability solutions upon measurement.",
@@ -122,10 +125,24 @@ var benchmarkKnowledge = []knowledgeEntry{
 		detailed: "Relational engines enforce Atomicity and Durability via Write-Ahead Logging (WAL), Consistency via constraints, and Isolation via MVCC snapshots or serializable lock protocols.",
 	},
 	{
-		triggers: []string{"hello", "hi ", "say hello", "ping", "pong"},
-		concise:  "Online and routing cleanly — OmniRoute switchboard ready.",
-		balanced: "Hello from OmniRoute! Your multi-provider gateway, circuit breakers, and two-tier semantic cache are live.",
-		detailed: "Hello! OmniRoute is online with active failover circuits, OpenAI-compatible wire translation, and L1/L2 semantic caching.",
+		triggers:  []string{"hola", "namaste", "bonjour", "howdy", "hello", "hey", "hi", "yo", "sup", "say hello", "ping", "pong", "what's up", "whats up", "good morning", "good evening", "how are you"},
+		shortOnly: true,
+		concise:   "Hey! OmniRoute is online — this request was handled by the built-in fast demo model.",
+		balanced:  "Hello! OmniRoute is up and routing cleanly. This response is served by the built-in keyless demo model.",
+		detailed:  "Hello! OmniRoute is online with failover circuits, OpenAI-compatible translation, and L1/L2 semantic caching. This reply comes from the built-in demo model.",
+	},
+	{
+		triggers:  []string{"thanks", "thank you", "thx"},
+		shortOnly: true,
+		concise:   "Anytime! Try toggling a provider circuit or running a paraphrase next to test failover and semantic caching.",
+		balanced:  "You're welcome! Everything is routed and metered here — feel free to try another prompt, paraphrase, or outage test.",
+		detailed:  "Glad to help! You can test semantic caching by rephrasing a prompt, or trip a provider circuit to inspect automatic failover.",
+	},
+	{
+		triggers: []string{"who are you", "what are you", "what is omniroute"},
+		concise:  "I'm OmniRoute's built-in keyless demo responder, standing in when no external API key or live upstream is selected.",
+		balanced: "I'm OmniRoute's built-in demo simulator. OmniRoute is a single-binary Go LLM gateway offering automatic failover, L1/L2 semantic caching, and multi-provider comparison.",
+		detailed: "I'm the built-in keyless demo responder inside OmniRoute — a Go LLM gateway that exposes an OpenAI-compatible API with circuit-breaker failover, local 384-dim semantic caching, and side-by-side provider comparison.",
 	},
 	{
 		triggers: []string{"joke", "funny"},
@@ -133,6 +150,54 @@ var benchmarkKnowledge = []knowledgeEntry{
 		balanced: "A distributed systems engineer walks into a bar... at least once, possibly out of order, and occasionally twice after a retry storm.",
 		detailed: "Why did the LLM gateway break up with the single-cloud deployment? Too much regional co-dependency — one East-US sneeze and nobody was talking.",
 	},
+}
+
+func isWordChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// matchesTrigger matches trig on whole-word boundaries so short triggers like "ping", "hey", or "sup"
+// never fire inside unrelated words such as "shopping", "they", or "support".
+func matchesTrigger(lower, trig string) bool {
+	if trig == "" {
+		return false
+	}
+	for offset := 0; offset < len(lower); {
+		rel := strings.Index(lower[offset:], trig)
+		if rel < 0 {
+			return false
+		}
+		start := offset + rel
+		end := start + len(trig)
+
+		leftOK := start == 0
+		if !leftOK {
+			prev, _ := utf8.DecodeLastRuneInString(lower[:start])
+			leftOK = !isWordChar(prev)
+		}
+		rightOK := end == len(lower)
+		if !rightOK {
+			next, _ := utf8.DecodeRuneInString(lower[end:])
+			rightOK = !isWordChar(next)
+		}
+		if leftOK && rightOK {
+			return true
+		}
+
+		_, width := utf8.DecodeRuneInString(lower[start:])
+		if width <= 0 {
+			width = 1
+		}
+		offset = start + width
+	}
+	return false
+}
+
+func isShortConversational(lower string) bool {
+	if strings.ContainsAny(lower, "`{}\n") || len(strings.Fields(lower)) > 6 {
+		return false
+	}
+	return true
 }
 
 func (p *DemoProvider) synthesizeAnswer(req ChatRequest) string {
@@ -147,13 +212,17 @@ func (p *DemoProvider) synthesizeAnswer(req ChatRequest) string {
 		style = "detailed"
 	}
 
-	if strings.Contains(lower, "exactly the word pong") || strings.TrimSpace(lower) == "ping" {
+	if strings.Contains(lower, "exactly the word pong") || lower == "ping" {
 		return "PONG"
 	}
 
+	shortChat := isShortConversational(lower)
 	for _, entry := range benchmarkKnowledge {
+		if entry.shortOnly && !shortChat {
+			continue
+		}
 		for _, trig := range entry.triggers {
-			if strings.Contains(lower, trig) {
+			if matchesTrigger(lower, trig) {
 				switch style {
 				case "concise":
 					return entry.concise
@@ -166,18 +235,15 @@ func (p *DemoProvider) synthesizeAnswer(req ChatRequest) string {
 		}
 	}
 
-	// Dynamic contextual synthesis for arbitrary user prompts
-	preview := prompt
-	if len(preview) > 96 {
-		preview = preview[:96] + "..."
-	}
+	preview := truncateUTF8(prompt, 96)
+	// Clean conversational fallback when running in keyless demo mode for arbitrary prompts
 	switch style {
 	case "concise":
-		return fmt.Sprintf("[%s · %s] Fast-path response for %q: route critical paths behind a circuit-broken gateway, keep hot embeddings L2-normalized in memory, and verify p95 latency under concurrent load.", p.name, p.cfg.Model, preview)
+		return fmt.Sprintf("Demo Fast received %q. No live upstream answered this request (either Pollinations Live is tripped in this session or a demo model was selected), so OmniRoute routed it to the built-in keyless simulator. Restore Pollinations Live or add a provider API key for live open-ended answers.", preview)
 	case "detailed":
-		return fmt.Sprintf("[%s · %s] Structured analysis for %q:\n1. Primary execution: normalize the OpenAI messages[] payload so SDK callers need zero client code changes.\n2. Cost & latency shield: check L1 SHA-256 exact cache (<1ms) followed by partition-isolated L2 cosine similarity before dialing external tokens.\n3. Failure containment: enforce sliding-window circuit breakers so upstream 429/5xx bursts reroute automatically.", p.name, p.cfg.Model, preview)
+		return fmt.Sprintf("Demo Reasoner received %q.\n\nThis response comes from OmniRoute's built-in keyless simulator rather than a live model — useful for testing failover, SSE streaming, and semantic caching without API keys. Restore Pollinations Live or configure a provider key in .env to route open-ended questions to a live upstream.", preview)
 	default:
-		return fmt.Sprintf("[%s · %s] Processed %q through OmniRoute's zero-login benchmark engine. In production or hybrid mode, add any provider API key in .env (or pair with keyless online models) to compare live upstream outputs side by side.", p.name, p.cfg.Model, preview)
+		return fmt.Sprintf("Demo Balanced received %q. This reply is served by OmniRoute's built-in keyless simulator so failover, caching, and benchmarks work without API keys — restore Pollinations Live or add a provider key for live answers.", preview)
 	}
 }
 

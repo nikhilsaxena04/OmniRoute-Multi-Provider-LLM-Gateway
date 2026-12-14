@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/nikhilsaxena04/omni-router/config"
 )
@@ -54,51 +55,52 @@ var stopWords = map[string]bool{
 // phraseConcepts maps equivalent domain & conversational phrases to canonical concept tags
 // so paraphrases align tightly in vector space without external API calls.
 var phraseConcepts = []struct {
-	phrase  string
-	concept string
+	phrase      string
+	concept     string
+	prefixMatch bool
 }{
-	{"too many requests", "$c_ratelimit_429"},
-	{"rate limit", "$c_ratelimit_429"},
-	{"rate limiting", "$c_ratelimit_429"},
-	{"throttl", "$c_ratelimit_429"},
-	{"429", "$c_ratelimit_429"},
-	{"status code", "$c_http_status"},
-	{"http code", "$c_http_status"},
-	{"http status", "$c_http_status"},
-	{"binary search", "$c_binsearch"},
-	{"time complexity", "$c_complexity"},
-	{"big o", "$c_complexity"},
-	{"big-o", "$c_complexity"},
-	{"running time", "$c_complexity"},
-	{"runtime", "$c_complexity"},
-	{"first president", "$c_first_pres"},
-	{"united states", "$c_usa"},
-	{"u.s.", "$c_usa"},
-	{"usa", "$c_usa"},
-	{"america", "$c_usa"},
-	{"capital of france", "$c_france_cap"},
-	{"french capital", "$c_france_cap"},
-	{"chief city of france", "$c_france_cap"},
-	{"structured query language", "$c_sql"},
-	{"sql", "$c_sql"},
-	{"acid", "$c_acid_db"},
-	{"database transaction", "$c_db_tx"},
-	{"relational database", "$c_db_tx"},
-	{"reset password", "$c_pw_reset"},
-	{"reset my password", "$c_pw_reset"},
-	{"forgot password", "$c_pw_reset"},
-	{"change password", "$c_pw_reset"},
-	{"recover account", "$c_pw_reset"},
-	{"circuit breaker", "$c_circuit_breaker"},
-	{"failover", "$c_failover"},
-	{"fallback", "$c_failover"},
-	{"reroute", "$c_failover"},
-	{"semantic cach", "$c_semcache"},
-	{"vector cach", "$c_semcache"},
-	{"token bucket", "$c_token_bucket"},
-	{"cap theorem", "$c_cap_theorem"},
-	{"distributed", "$c_distributed"},
-	{"quantum comput", "$c_quantum"},
+	{"too many requests", "$c_ratelimit_429", false},
+	{"rate limit", "$c_ratelimit_429", false},
+	{"rate limiting", "$c_ratelimit_429", false},
+	{"throttl", "$c_ratelimit_429", true},
+	{"429", "$c_ratelimit_429", false},
+	{"status code", "$c_http_status", false},
+	{"http code", "$c_http_status", false},
+	{"http status", "$c_http_status", false},
+	{"binary search", "$c_binsearch", false},
+	{"time complexity", "$c_complexity", false},
+	{"big o", "$c_complexity", false},
+	{"big-o", "$c_complexity", false},
+	{"running time", "$c_complexity", false},
+	{"runtime", "$c_complexity", false},
+	{"first president", "$c_first_pres", false},
+	{"united states", "$c_usa", false},
+	{"u.s.", "$c_usa", false},
+	{"usa", "$c_usa", false},
+	{"america", "$c_usa", false},
+	{"capital of france", "$c_france_cap", false},
+	{"french capital", "$c_france_cap", false},
+	{"chief city of france", "$c_france_cap", false},
+	{"structured query language", "$c_sql", false},
+	{"sql", "$c_sql", false},
+	{"acid", "$c_acid_db", false},
+	{"database transaction", "$c_db_tx", false},
+	{"relational database", "$c_db_tx", false},
+	{"reset password", "$c_pw_reset", false},
+	{"reset my password", "$c_pw_reset", false},
+	{"forgot password", "$c_pw_reset", false},
+	{"change password", "$c_pw_reset", false},
+	{"recover account", "$c_pw_reset", false},
+	{"circuit breaker", "$c_circuit_breaker", false},
+	{"failover", "$c_failover", false},
+	{"fallback", "$c_failover", false},
+	{"reroute", "$c_failover", false},
+	{"semantic cach", "$c_semcache", true},
+	{"vector cach", "$c_semcache", true},
+	{"token bucket", "$c_token_bucket", false},
+	{"cap theorem", "$c_cap_theorem", false},
+	{"distributed", "$c_distributed", false},
+	{"quantum comput", "$c_quantum", true},
 }
 
 var tokenSynonyms = map[string]string{
@@ -131,11 +133,46 @@ func lightStem(tok string) string {
 	return tok
 }
 
+func matchesPhraseConcept(lower, phrase string, prefixMatch bool) bool {
+	if phrase == "" {
+		return false
+	}
+	for offset := 0; offset < len(lower); {
+		rel := strings.Index(lower[offset:], phrase)
+		if rel < 0 {
+			return false
+		}
+		start := offset + rel
+		end := start + len(phrase)
+
+		leftOK := start == 0
+		if !leftOK {
+			prev, _ := utf8.DecodeLastRuneInString(lower[:start])
+			leftOK = !unicode.IsLetter(prev) && !unicode.IsDigit(prev)
+		}
+		rightOK := prefixMatch || end == len(lower)
+		if !rightOK {
+			next, _ := utf8.DecodeRuneInString(lower[end:])
+			rightOK = !unicode.IsLetter(next) && !unicode.IsDigit(next)
+		}
+		if leftOK && rightOK {
+			return true
+		}
+
+		_, width := utf8.DecodeRuneInString(lower[start:])
+		if width <= 0 {
+			width = 1
+		}
+		offset = start + width
+	}
+	return false
+}
+
 func tokenizeSemantic(text string) (tokens []string, concepts []string) {
 	lower := strings.ToLower(text)
 	seenConcepts := make(map[string]bool)
 	for _, pc := range phraseConcepts {
-		if strings.Contains(lower, pc.phrase) && !seenConcepts[pc.concept] {
+		if matchesPhraseConcept(lower, pc.phrase, pc.prefixMatch) && !seenConcepts[pc.concept] {
 			seenConcepts[pc.concept] = true
 			concepts = append(concepts, pc.concept)
 		}

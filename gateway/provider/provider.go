@@ -195,14 +195,59 @@ func IsRetryableError(err error) bool {
 func NewUpstreamError(providerName string, statusCode int, body io.Reader) error {
 	var snippet string
 	if body != nil {
-		buf, _ := io.ReadAll(io.LimitReader(body, 384))
-		snippet = strings.TrimSpace(strings.ReplaceAll(string(buf), "\n", " "))
+		buf, _ := io.ReadAll(io.LimitReader(body, 1024))
+		snippet = extractUpstreamErrorMessage(buf)
 	}
 	return &UpstreamError{
 		Provider:   providerName,
 		StatusCode: statusCode,
 		Body:       snippet,
 	}
+}
+
+func extractUpstreamErrorMessage(raw []byte) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return ""
+	}
+	var obj struct {
+		Error   json.RawMessage `json:"error"`
+		Message string          `json:"message"`
+		Detail  string          `json:"detail"`
+	}
+	if json.Unmarshal([]byte(trimmed), &obj) == nil {
+		if len(obj.Error) > 0 {
+			var errStr string
+			if json.Unmarshal(obj.Error, &errStr) == nil && strings.TrimSpace(errStr) != "" {
+				return truncateUTF8(strings.TrimSpace(errStr), 240)
+			}
+			var nested struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(obj.Error, &nested) == nil && strings.TrimSpace(nested.Message) != "" {
+				return truncateUTF8(strings.TrimSpace(nested.Message), 240)
+			}
+		}
+		if strings.TrimSpace(obj.Message) != "" {
+			return truncateUTF8(strings.TrimSpace(obj.Message), 240)
+		}
+		if strings.TrimSpace(obj.Detail) != "" {
+			return truncateUTF8(strings.TrimSpace(obj.Detail), 240)
+		}
+	}
+	clean := strings.TrimSpace(strings.ReplaceAll(trimmed, "\n", " "))
+	return truncateUTF8(clean, 240)
+}
+
+func truncateUTF8(s string, maxRunes int) string {
+	count := 0
+	for i := range s {
+		if count == maxRunes {
+			return s[:i] + "..."
+		}
+		count++
+	}
+	return s
 }
 
 func NewPooledHTTPClient(timeoutSeconds int) *http.Client {
