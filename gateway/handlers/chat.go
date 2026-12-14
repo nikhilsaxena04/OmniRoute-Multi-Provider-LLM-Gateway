@@ -170,8 +170,8 @@ func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(req.NormalizedMessages()) == 0 {
-		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either 'messages' (OpenAI format) or 'prompt' is required")
+	if len(req.NormalizedMessages()) == 0 || strings.TrimSpace(req.LastUserPrompt()) == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either non-empty 'messages' (OpenAI format) or 'prompt' is required")
 		return
 	}
 
@@ -365,20 +365,6 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 		CostUSD:       resp.Cost,
 		FailoverCount: resp.FailoverCount,
 		LatencyMs:     latencyMs,
-	}
-	if h.Demo != nil {
-		h.Demo.RecordChat(sid, demo.RequestEvent{
-			Route:         "/v1/chat/completions",
-			Method:        "POST",
-			Provider:      resp.Provider,
-			Model:         resp.Model,
-			Cache:         cacheOutcome,
-			Prompt:        promptSummary,
-			LatencyMs:     durMs,
-			CostUSD:       resp.Cost,
-			FailoverCount: resp.FailoverCount,
-			Status:        200,
-		})
 	}
 	setTelemetryHeaders(w, telemetry)
 	w.Header().Set("Content-Type", "application/json")

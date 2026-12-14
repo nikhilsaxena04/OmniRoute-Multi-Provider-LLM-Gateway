@@ -125,3 +125,59 @@ func TestRouter_NoHalfOpenLeakWhenSkippedByCostThreshold(t *testing.T) {
 		t.Fatalf("regression: expensive_p1 leaked into HALF_OPEN when skipped by cost filter!")
 	}
 }
+
+func TestRouter_OpenOrSessionTrippedPrimaryCountsAsFailover(t *testing.T) {
+	p1 := &stubProvider{name: "p1_primary", model: "m1", cfg: &config.ProviderConfig{Type: "openai"}, respText: "from p1"}
+	p2 := &stubProvider{name: "p2_secondary", model: "m2", cfg: &config.ProviderConfig{Type: "openai"}, respText: "from p2"}
+	p3 := &stubProvider{name: "p3_backup", model: "m3", cfg: &config.ProviderConfig{Type: "openai"}, respText: "from p3"}
+
+	rtr := NewRouter(
+		&config.RoutingConfig{Strategy: "priority", Priorities: []string{"p1_primary", "p2_secondary", "p3_backup"}},
+		&config.PricingConfig{},
+		[]provider.Provider{p1, p2, p3},
+	)
+
+	// 1. Session-tripped primary + open backup after winner -> only primary counts (FailoverCount=1).
+	ctx := WithSessionTrips(context.Background(), map[string]bool{
+		"p1_primary": true,
+		"p3_backup":  true,
+	})
+	resp, err := rtr.ExecuteComplete(ctx, provider.ChatRequest{Prompt: "hello"}, "")
+	if err != nil {
+		t.Fatalf("expected failover to p2_secondary, got err: %v", err)
+	}
+	if resp.Provider != "p2_secondary" || resp.FailoverCount != 1 {
+		t.Fatalf("expected p2_secondary with FailoverCount=1, got provider=%s failovers=%d", resp.Provider, resp.FailoverCount)
+	}
+
+	// 2. Streaming with session-tripped primary also reports FailoverCount=1.
+	ch := make(chan provider.Chunk, 4)
+	streamRes, err := rtr.ExecuteStream(ctx, provider.ChatRequest{Prompt: "hello"}, "", ch)
+	if err != nil {
+		t.Fatalf("expected stream failover to p2_secondary, got err: %v", err)
+	}
+	for range ch {
+	}
+	if streamRes.Provider != "p2_secondary" || streamRes.FailoverCount != 1 {
+		t.Fatalf("expected stream p2_secondary with FailoverCount=1, got %+v", streamRes)
+	}
+
+	// 3. Explicit healthy target pinned while higher priority is tripped -> FailoverCount=0.
+	explicitResp, err := rtr.ExecuteComplete(ctx, provider.ChatRequest{Model: "p2_secondary", Prompt: "hello"}, "")
+	if err != nil {
+		t.Fatalf("expected explicit p2_secondary to succeed, got err: %v", err)
+	}
+	if explicitResp.Provider != "p2_secondary" || explicitResp.FailoverCount != 0 {
+		t.Fatalf("expected explicit healthy target FailoverCount=0, got provider=%s failovers=%d", explicitResp.Provider, explicitResp.FailoverCount)
+	}
+
+	// 4. Global ForceOpen on primary -> FailoverCount=1.
+	rtr.providers["p1_primary"].Circuit.ForceOpen()
+	globalResp, err := rtr.ExecuteComplete(context.Background(), provider.ChatRequest{Prompt: "hello"}, "")
+	if err != nil {
+		t.Fatalf("expected failover after ForceOpen, got err: %v", err)
+	}
+	if globalResp.Provider != "p2_secondary" || globalResp.FailoverCount != 1 {
+		t.Fatalf("expected p2_secondary with FailoverCount=1 on ForceOpen, got provider=%s failovers=%d", globalResp.Provider, globalResp.FailoverCount)
+	}
+}

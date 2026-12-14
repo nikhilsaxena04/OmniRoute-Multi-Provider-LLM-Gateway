@@ -247,8 +247,9 @@ func (r *Router) estimatedLatencyOf(entry *ProviderEntry) float64 {
 	return 500.0
 }
 
-// buildCandidates constructs the failover execution plan without mutating any Half-Open circuit states.
-func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOverride string) []string {
+// buildCandidates constructs the failover execution plan without mutating any Half-Open circuit states,
+// and returns any higher-priority (or explicitly targeted) open/tripped providers bypassed before the first healthy candidate.
+func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOverride string) ([]string, []string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -281,36 +282,34 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 		reqTarget = ""
 	}
 
-	// Start from configured priority order
-	base := make([]string, 0, len(r.cfg.Priorities))
+	// Start from configured priority order and apply strategy sorting before filtering open/tripped circuits,
+	// so bypassed higher-priority providers are counted accurately as failovers.
+	ranked := make([]string, 0, len(r.cfg.Priorities))
 	for _, name := range r.cfg.Priorities {
 		entry, ok := r.providers[name]
 		if !ok {
 			continue
 		}
 		metrics.CircuitState.WithLabelValues(name).Set(float64(entry.Circuit.State()))
-		if sessionTrips[name] || !entry.Circuit.CanAttempt() {
-			continue
-		}
-		base = append(base, name)
+		ranked = append(ranked, name)
 	}
 
 	// Apply strategy sorting
 	switch strings.ToLower(strategy) {
 	case "lowest_cost", "cost", "cheapest":
-		sort.SliceStable(base, func(i, j int) bool {
-			return r.priceOf(base[i]) < r.priceOf(base[j])
+		sort.SliceStable(ranked, func(i, j int) bool {
+			return r.priceOf(ranked[i]) < r.priceOf(ranked[j])
 		})
 	case "lowest_latency", "latency", "fastest":
-		sort.SliceStable(base, func(i, j int) bool {
-			return r.estimatedLatencyOf(r.providers[base[i]]) < r.estimatedLatencyOf(r.providers[base[j]])
+		sort.SliceStable(ranked, func(i, j int) bool {
+			return r.estimatedLatencyOf(r.providers[ranked[i]]) < r.estimatedLatencyOf(r.providers[ranked[j]])
 		})
 	default:
 		// "priority" strategy with optional cost_threshold filter + cheapest fallback
 		if r.cfg.CostThreshold > 0 {
-			under := make([]string, 0, len(base))
-			over := make([]string, 0, len(base))
-			for _, name := range base {
+			under := make([]string, 0, len(ranked))
+			over := make([]string, 0, len(ranked))
+			for _, name := range ranked {
 				if r.priceOf(name) <= r.cfg.CostThreshold {
 					under = append(under, name)
 				} else {
@@ -320,11 +319,24 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 			sort.SliceStable(over, func(i, j int) bool {
 				return r.priceOf(over[i]) < r.priceOf(over[j])
 			})
-			base = append(under, over...)
+			ranked = append(under, over...)
 		}
 	}
 
-	// If caller requested a specific provider name or upstream model slug, pin it to index 0
+	base := make([]string, 0, len(ranked))
+	var bypassedOpen []string
+	for _, name := range ranked {
+		entry := r.providers[name]
+		if sessionTrips[name] || !entry.Circuit.CanAttempt() {
+			if len(base) == 0 {
+				bypassedOpen = append(bypassedOpen, name)
+			}
+			continue
+		}
+		base = append(base, name)
+	}
+
+	// If caller requested a specific provider name or upstream model slug, pin it to index 0.
 	if reqTarget != "" {
 		var pinned string
 		if _, ok := r.providers[reqTarget]; ok {
@@ -337,28 +349,41 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 				}
 			}
 		}
-		if pinned != "" && !sessionTrips[pinned] && r.providers[pinned].Circuit.CanAttempt() {
-			reordered := []string{pinned}
-			for _, n := range base {
-				if n != pinned {
-					reordered = append(reordered, n)
+		if pinned != "" {
+			if !sessionTrips[pinned] && r.providers[pinned].Circuit.CanAttempt() {
+				reordered := []string{pinned}
+				for _, n := range base {
+					if n != pinned {
+						reordered = append(reordered, n)
+					}
 				}
+				base = reordered
+				bypassedOpen = nil
+			} else if len(base) > 0 {
+				bypassedOpen = []string{pinned}
 			}
-			base = reordered
 		}
 	}
 
-	return base
+	return base, bypassedOpen
+}
+
+// recordBypassedFailovers records circuit_open failover telemetry for open/tripped providers skipped before the winning candidate.
+func recordBypassedFailovers(bypassed []string) int {
+	for _, skipped := range bypassed {
+		metrics.FailoversTotal.WithLabelValues(skipped, "circuit_open").Inc()
+	}
+	return len(bypassed)
 }
 
 func (r *Router) ExecuteComplete(ctx context.Context, req provider.ChatRequest, strategyOverride string) (*provider.Response, error) {
-	candidates := r.buildCandidates(ctx, req.Model, strategyOverride)
+	candidates, bypassed := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("all providers unavailable (circuits open)")
 	}
 
 	var lastErr error
-	failovers := 0
+	failovers := recordBypassedFailovers(bypassed)
 
 	for idx, name := range candidates {
 		r.mu.RLock()
@@ -440,13 +465,13 @@ type StreamResult struct {
 func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, strategyOverride string, out chan<- provider.Chunk) (*StreamResult, error) {
 	defer close(out)
 
-	candidates := r.buildCandidates(ctx, req.Model, strategyOverride)
+	candidates, bypassed := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("all providers unavailable (circuits open)")
 	}
 
 	var lastErr error
-	failovers := 0
+	failovers := recordBypassedFailovers(bypassed)
 
 	for idx, name := range candidates {
 		r.mu.RLock()

@@ -74,8 +74,8 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Temperature: req.Temperature,
 		MaxTokens:   req.MaxTokens,
 	}
-	if len(chatReq.NormalizedMessages()) == 0 {
-		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either 'prompt' or 'messages' is required")
+	if len(chatReq.NormalizedMessages()) == 0 || strings.TrimSpace(chatReq.LastUserPrompt()) == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "Either non-empty 'prompt' or 'messages' is required")
 		return
 	}
 
