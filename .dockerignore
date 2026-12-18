@@ -6,6 +6,8 @@
 docs/shots
 docs/slides
 docs/media
+genai
+scratch
 scripts/deck/assets
 scripts/deck/deck.html
 scripts/shots/node_modules

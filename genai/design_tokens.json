@@ -1,0 +1,116 @@
+{
+  "brand": {
+    "name": "OmniRoute",
+    "headline": "Built to route past outages.",
+    "subhead": "One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison — change one line.",
+    "live_url": "https://omniroute.cohire.works",
+    "openai_swap_from": "https://api.openai.com/v1",
+    "openai_swap_to": "https://omniroute.cohire.works/v1",
+    "logo_svg_viewbox": "0 0 100 100",
+    "logo_paths": {
+      "top_vermilion": {
+        "d": "M12 24.5 H31.5 Q39 24.5 43.2 31.2 L51 43.4 Q54.8 49.4 62 49.4 H82",
+        "stroke": "#E85325",
+        "stroke_width": 10.6
+      },
+      "bottom_ink": {
+        "d": "M12 75.5 H31.5 Q39 75.5 43.2 68.8 L51 56.6 Q54.8 50.6 62 50.6 H82",
+        "stroke_obsidian": "#F4F5F7",
+        "stroke_daylight": "#141518",
+        "stroke_width": 10.8
+      },
+      "output_node": {
+        "cx": 83.5,
+        "cy": 50.0,
+        "r": 11.0,
+        "fill": "#22C55E"
+      }
+    }
+  },
+  "palettes": {
+    "obsidian": {
+      "bg": "#07080A",
+      "surface_1": "#0C0E13",
+      "surface_2": "#12151C",
+      "surface_3": "#181C26",
+      "border": "#222631",
+      "border_hi": "#343B4D",
+      "ink": "#F4F5F7",
+      "ink_2": "#A2A8B5",
+      "ink_3": "#8C95A8",
+      "vermilion": "#E85325",
+      "green": "#22C55E",
+      "green_text": "#4ADE80",
+      "amber": "#F59E0B",
+      "red": "#F87171"
+    },
+    "daylight": {
+      "bg": "#F5F2EA",
+      "surface_1": "#FAF8F3",
+      "surface_2": "#FFFFFF",
+      "surface_3": "#EDE9DF",
+      "border": "#DAD4C7",
+      "border_hi": "#BEB7A7",
+      "ink": "#141518",
+      "ink_2": "#525660",
+      "ink_3": "#575B66",
+      "vermilion": "#D94E1F",
+      "green": "#15803D",
+      "green_text": "#15803D",
+      "amber": "#B45309",
+      "red": "#B91C1C"
+    }
+  },
+  "typography": {
+    "casing_rule": "Sentence case for all UI labels and headers. Never use ALL-CAPS mono headers.",
+    "empty_value": "—",
+    "fonts": {
+      "display": "scripts/deck/fonts/space_grotesk_700.ttf",
+      "display_medium": "scripts/deck/fonts/space_grotesk_600.ttf",
+      "sans_regular": "scripts/deck/fonts/inter_400.ttf",
+      "sans_medium": "scripts/deck/fonts/inter_500.ttf",
+      "sans_semibold": "scripts/deck/fonts/inter_600.ttf",
+      "mono_regular": "scripts/deck/fonts/jetbrains_mono_400.ttf",
+      "mono_semibold": "scripts/deck/fonts/jetbrains_mono_600.ttf"
+    }
+  },
+  "showcase_providers": [
+    {
+      "slug": "openai_gpt_4o_mini",
+      "display_name": "OpenAI GPT-4o mini",
+      "model": "gpt-4o-mini",
+      "target_latency_ms": 96,
+      "input_per_1m": 0.15,
+      "output_per_1m": 0.60,
+      "role": "Primary route (simulated 429 outage target during failover step)"
+    },
+    {
+      "slug": "gemini_2_5_flash",
+      "display_name": "Gemini 2.5 Flash",
+      "model": "gemini-2.5-flash",
+      "target_latency_ms": 68,
+      "input_per_1m": 0.075,
+      "output_per_1m": 0.30,
+      "role": "Instant failover backup (200 OK in-request relay)"
+    },
+    {
+      "slug": "groq_llama_70b",
+      "display_name": "Groq Llama 3.3 70B",
+      "model": "llama-3.3-70b-versatile",
+      "target_latency_ms": 38,
+      "input_per_1m": 0.59,
+      "output_per_1m": 0.79,
+      "role": "Fastest LPU lane in parallel /v1/compare race"
+    },
+    {
+      "slug": "claude_3_5_haiku",
+      "display_name": "Claude 3.5 Haiku",
+      "model": "claude-3-5-haiku-latest",
+      "target_latency_ms": 142,
+      "input_per_1m": 0.80,
+      "output_per_1m": 4.00,
+      "role": "Structured reasoning lane in parallel /v1/compare race"
+    }
+  ]
+}
+
