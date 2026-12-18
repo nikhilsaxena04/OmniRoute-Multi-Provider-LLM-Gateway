@@ -595,8 +595,22 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 26px;
+  gap: 10px 12px;
+  margin-bottom: 22px;
+}
+
+.hero-cta-row .btn-solid-white.btn-lg {
+  min-height: 42px;
+}
+
+.hero-cta-row .btn-subtle-xs {
+  min-height: 38px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 12px;
 }
 
 .cli-copy-pill {
@@ -3591,6 +3605,11 @@ summary:focus-visible {
     max-width: 100%;
     min-width: 0;
     justify-content: flex-start;
+    min-height: 42px;
+  }
+
+  .hero-cta-row .btn-subtle-xs {
+    width: 100%;
     min-height: 42px;
   }
 
