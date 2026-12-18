@@ -133,7 +133,7 @@ async function main() {
         outcome: response.headers()["x-omniroute-cache"],
       });
     });
-    await pageA.click("#heroRunDemoBtn");
+    await pageA.click("#navOpenDemoBtn");
     await pageA.waitForSelector("#demoSummaryWrap:not(.hidden)", { timeout: 35000 });
     const summaryText = await pageA.textContent("#demoSummaryGrid");
     assert(!summaryText.includes("NaN") && summaryText.includes("ms"), `Unexpected summary: ${summaryText}`);
@@ -193,10 +193,11 @@ async function main() {
     assert(liveCalls === 1, "Explicit comparison should call the live fixture once");
     await pageA.uncheck("#compareIncludeLive");
 
-    // The primary hero action opts into live inference and surfaces a real failure.
-    await pageA.click("#heroLiveChatBtn");
+    // Explicit keyless live inference in Playground surfaces a real upstream failure cleanly.
+    await pageA.click('.snav-item[data-tab="playground"]');
+    await pageA.selectOption("#modelSelect", "omniroute/keyless");
     assert(await pageA.locator("#modelSelect").inputValue() === "omniroute/keyless",
-      "Primary hero action must select the keyless live route");
+      "Playground model selector must support the keyless live route");
     await pageA.fill("#promptInput", "Why is the sky blue?");
     const liveResponse = pageA.waitForResponse((response) => response.url() === baseUrl + "/v1/chat/completions");
     await pageA.click("#sendChatBtn");
@@ -277,7 +278,7 @@ async function main() {
         const bodyFg = parseRgb(getComputedStyle(document.body).color);
         const mutedEl = document.querySelector(".hero-sub");
         const mutedFg = parseRgb(getComputedStyle(mutedEl).color);
-        const primaryBtn = document.querySelector("#heroRunDemoBtn");
+        const primaryBtn = document.querySelector("#navOpenDemoBtn");
         const btnBg = parseRgb(getComputedStyle(primaryBtn).backgroundColor);
         const btnFg = parseRgb(getComputedStyle(primaryBtn).color);
         return {

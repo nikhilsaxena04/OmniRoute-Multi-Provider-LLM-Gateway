@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Captures 2x-retina (2880x1800 desktop + 780x1688 mobile) showcase UI plates
+ * Captures 3x-retina (4320x2700 desktop + 1170x2532 mobile) showcase UI plates
  * of the live OmniRoute web app backed by the 4 flagship production providers
  * (`OpenAI GPT-4o mini`, `Gemini 2.5 Flash`, `Groq Llama 3.3 70B`, `Claude 3.5 Haiku`).
  *
@@ -60,7 +60,7 @@ async function main() {
   try {
     const ctx = await browser.newContext({
       viewport: { width: 1440, height: 900 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 3,
       colorScheme: "dark",
     });
     await ctx.route("https://api.github.com/**", (route) => route.fulfill({ json: { stargazers_count: 48 } }));
@@ -160,10 +160,10 @@ async function main() {
     await cleanFramePrep();
     await page.locator("#desktopApp").screenshot({ path: path.join(outDir, "06_providers_outage_dark.png") });
 
-    // 6. Mobile 390x844 @ 2x Hero Plate
+    // 6. Mobile 390x844 @ 3x Hero Plate (1170x2532 native retina)
     const mobileCtx = await browser.newContext({
       viewport: { width: 390, height: 844 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 3,
       colorScheme: "dark",
     });
     await mobileCtx.route("https://api.github.com/**", (route) => route.fulfill({ json: { stargazers_count: 48 } }));
@@ -185,7 +185,7 @@ async function main() {
     await mobilePage.screenshot({ path: path.join(outDir, "07_mobile_hero_dark.png") });
     await mobileCtx.close();
 
-    console.log(`[OK] Captured 9 retina flagship showcase UI plates -> ${outDir}`);
+    console.log(`[OK] Captured 9 ultra-high-res 3x retina flagship UI plates -> ${outDir}`);
   } finally {
     await browser.close();
     proc.kill("SIGTERM");

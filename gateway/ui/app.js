@@ -33,7 +33,7 @@
     topThemeBtn: document.getElementById("topThemeBtn"),
     heroCliCopy,
     heroCliStatus: document.getElementById("heroCliStatus"),
-    heroRunDemoBtn: document.getElementById("heroRunDemoBtn"),
+    navOpenDemoBtn: document.getElementById("navOpenDemoBtn"),
     heroCmdTrigger: document.getElementById("heroCmdTrigger"),
     replayDemoBtn: document.getElementById("replayDemoBtn"),
     sessionModeLabel: document.getElementById("sessionModeLabel"),
@@ -1365,15 +1365,14 @@
     els.promptInput?.focus({ preventScroll: true });
   }
   els.tryOwnPromptBtn?.addEventListener("click", openLivePlayground);
-  document.getElementById("heroLiveChatBtn")?.addEventListener("click", openLivePlayground);
   if (els.replayDemoBtn) {
     els.replayDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
       runGuidedDemo(false);
     });
   }
-  if (els.heroRunDemoBtn) {
-    els.heroRunDemoBtn.addEventListener("click", () => {
+  if (els.navOpenDemoBtn) {
+    els.navOpenDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
       runGuidedDemo(true);
     });
