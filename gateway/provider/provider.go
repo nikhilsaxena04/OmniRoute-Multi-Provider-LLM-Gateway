@@ -123,6 +123,21 @@ func (r *ChatRequest) LastUserPrompt() string {
 	return r.Prompt
 }
 
+// Translate native stop reasons for the OpenAI response and cache policy.
+// Preserve unknown reasons so they cannot be replayed as completed answers.
+func normalizeFinishReason(reason string) string {
+	switch reason {
+	case "", "end_turn", "stop_sequence", "STOP":
+		return "stop"
+	case "max_tokens", "MAX_TOKENS":
+		return "length"
+	case "refusal", "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII":
+		return "content_filter"
+	default:
+		return reason
+	}
+}
+
 type Response struct {
 	Text          string  `json:"Text"`
 	InputTokens   int     `json:"InputTokens"`
@@ -169,9 +184,12 @@ func (e *UpstreamError) Error() string {
 // Retryable returns true when the router should record a circuit failure and fail over to the next provider.
 func (e *UpstreamError) Retryable() bool {
 	// 400 / 413 / 422 usually indicate invalid client prompt parameters rather than provider health,
-	// unless it's 401/402/403/404/408/409/429/5xx where another provider can fulfill the request.
+	// unless an upstream rejects its own configured model/alias or returns 401/402/403/404/408/409/429/5xx.
 	switch e.StatusCode {
-	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+	case http.StatusBadRequest:
+		lower := strings.ToLower(e.Body)
+		return strings.Contains(lower, "model") || strings.Contains(lower, "alias") || strings.Contains(lower, "deployment")
+	case http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		return false
 	default:
 		return true

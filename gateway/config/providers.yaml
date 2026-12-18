@@ -9,11 +9,11 @@ providers:
 
   pollinations_live:
     base_url: "https://text.pollinations.ai/openai"
-    model: "openai-fast"
+    model: "openai"
     type: "openai"
     auth_required: false
     tier: "zero-login"
-    timeout_seconds: 15
+    timeout_seconds: 6
     description: "Live keyless cloud model via Pollinations OpenAI-compatible gateway"
 
   velocity_wafer_8b:

@@ -462,6 +462,56 @@ type StreamResult struct {
 	FailoverCount int
 }
 
+// streamAttempt keeps usage local until the first text commits the provider.
+// Some adapters report input tokens before any text. If that attempt fails,
+// the winning provider must supply its own usage or rely on estimation.
+func streamAttempt(ctx context.Context, upstream provider.Provider, req provider.ChatRequest, out chan<- provider.Chunk) (bool, error) {
+	attemptCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	chunks := make(chan provider.Chunk, 16)
+	var err error
+	go func() {
+		defer close(chunks)
+		err = upstream.Stream(attemptCtx, req, chunks)
+	}()
+
+	var pending provider.Chunk
+	committed := false
+	for chunk := range chunks {
+		if !committed {
+			if chunk.Text == "" {
+				if chunk.InputTokens > 0 {
+					pending.InputTokens = chunk.InputTokens
+				}
+				if chunk.OutputTokens > 0 {
+					pending.OutputTokens = chunk.OutputTokens
+				}
+				continue
+			}
+			if chunk.InputTokens == 0 {
+				chunk.InputTokens = pending.InputTokens
+			}
+			if chunk.OutputTokens == 0 {
+				chunk.OutputTokens = pending.OutputTokens
+			}
+			committed = true
+		}
+		select {
+		case out <- chunk:
+		case <-ctx.Done():
+			// Drain the attempt so the producer can finish even under backpressure.
+			for range chunks {
+			}
+			return committed, ctx.Err()
+		}
+	}
+	// The producer closes chunks after assigning err.
+	if err == nil && !committed {
+		err = fmt.Errorf("%s returned no stream content", upstream.Name())
+	}
+	return committed, err
+}
+
 func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, strategyOverride string, out chan<- provider.Chunk) (*StreamResult, error) {
 	defer close(out)
 
@@ -474,6 +524,9 @@ func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, st
 	failovers := recordBypassedFailovers(bypassed)
 
 	for idx, name := range candidates {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		r.mu.RLock()
 		entry, ok := r.providers[name]
 		r.mu.RUnlock()
@@ -495,30 +548,12 @@ func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, st
 		slog.Info("Routing stream request to provider", "provider", name, "attempt", idx+1)
 		start := time.Now()
 
-		attemptChan := make(chan provider.Chunk, 16)
-		emittedAny := false
-		var streamErr error
-		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer close(attemptChan)
-			streamErr = entry.Provider.Stream(ctx, req, attemptChan)
-		}()
-
-		for c := range attemptChan {
-			if c.Text != "" {
-				emittedAny = true
-			}
-			select {
-			case out <- c:
-			case <-ctx.Done():
-				wg.Wait()
-				entry.Circuit.ReleaseProbe()
-				return nil, ctx.Err()
-			}
+		emittedAny, streamErr := streamAttempt(ctx, entry.Provider, req, out)
+		if err := ctx.Err(); err != nil {
+			entry.Circuit.ReleaseProbe()
+			metrics.CircuitState.WithLabelValues(name).Set(float64(entry.Circuit.State()))
+			return nil, err
 		}
-		wg.Wait()
 		dur := time.Since(start)
 		entry.recordStats(float64(dur.Milliseconds()), streamErr)
 

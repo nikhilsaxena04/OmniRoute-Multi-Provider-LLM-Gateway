@@ -113,7 +113,8 @@ func (p *GeminiProvider) Complete(ctx context.Context, req ChatRequest) (*Respon
 
 	var result struct {
 		Candidates []struct {
-			Content struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
 				Parts []struct {
 					Text string `json:"text"`
 				} `json:"parts"`
@@ -143,7 +144,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req ChatRequest) (*Respon
 		OutputTokens: result.UsageMetadata.CandidatesTokenCount,
 		Provider:     p.name,
 		Model:        p.cfg.Model,
-		FinishReason: "stop",
+		FinishReason: normalizeFinishReason(result.Candidates[0].FinishReason),
 	}, nil
 }
 
@@ -173,6 +174,7 @@ func (p *GeminiProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	finished := false
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -185,13 +187,19 @@ func (p *GeminiProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 			continue
 		}
 		dataStr := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if dataStr == "" || dataStr == "[DONE]" {
+		if dataStr == "" {
 			continue
+		}
+		if dataStr == "[DONE]" {
+			finished = true
+			break
 		}
 
 		var ev struct {
+			Error      json.RawMessage `json:"error"`
 			Candidates []struct {
-				Content struct {
+				FinishReason string `json:"finishReason"`
+				Content      struct {
 					Parts []struct {
 						Text string `json:"text"`
 					} `json:"parts"`
@@ -203,11 +211,18 @@ func (p *GeminiProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 			} `json:"usageMetadata"`
 		}
 		if err := json.Unmarshal([]byte(dataStr), &ev); err != nil {
-			continue
+			return fmt.Errorf("invalid gemini stream event: %w", err)
+		}
+		if len(ev.Error) > 0 && string(ev.Error) != "null" {
+			return fmt.Errorf("gemini returned a stream error")
 		}
 
 		var c Chunk
 		if len(ev.Candidates) > 0 {
+			if reason := ev.Candidates[0].FinishReason; reason != "" {
+				finished = true
+				c.FinishReason = normalizeFinishReason(reason)
+			}
 			for _, part := range ev.Candidates[0].Content.Parts {
 				c.Text += part.Text
 			}
@@ -216,7 +231,7 @@ func (p *GeminiProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 			c.InputTokens = ev.UsageMetadata.PromptTokenCount
 			c.OutputTokens = ev.UsageMetadata.CandidatesTokenCount
 		}
-		if c.Text != "" || c.InputTokens > 0 || c.OutputTokens > 0 {
+		if c.Text != "" || c.InputTokens > 0 || c.OutputTokens > 0 || c.FinishReason != "" {
 			select {
 			case out <- c:
 			case <-ctx.Done():
@@ -227,6 +242,9 @@ func (p *GeminiProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("error reading gemini stream: %w", err)
+	}
+	if !finished {
+		return fmt.Errorf("gemini stream ended before completion")
 	}
 	return nil
 }

@@ -93,4 +93,13 @@ func TestOpenAIProvider_RejectsEmptyCompletionAndEmptyStream(t *testing.T) {
 	if !strings.Contains(err.Error(), "HTTP 402: Free limit reached") || strings.Contains(err.Error(), `"FREE_LIMIT"`) {
 		t.Fatalf("expected clean extracted upstream error message, got %q", err.Error())
 	}
+
+	model400 := NewUpstreamError("pollinations_live", http.StatusBadRequest, strings.NewReader(`{"error":{"message":"Invalid model or alias"}}`))
+	if !IsRetryableError(model400) {
+		t.Fatalf("expected model/alias 400 to trigger failover")
+	}
+	prompt400 := NewUpstreamError("pollinations_live", http.StatusBadRequest, strings.NewReader(`{"error":{"message":"messages must be non-empty"}}`))
+	if IsRetryableError(prompt400) {
+		t.Fatalf("expected malformed client prompt 400 not to retry")
+	}
 }

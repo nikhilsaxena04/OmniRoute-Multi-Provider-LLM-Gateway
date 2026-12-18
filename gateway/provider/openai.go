@@ -178,7 +178,7 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	emittedText := false
+	emittedText, finished := false, false
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -192,11 +192,16 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 		}
 
 		dataStr := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if dataStr == "" {
+			continue
+		}
 		if dataStr == "[DONE]" {
+			finished = true
 			break
 		}
 
 		var chunk struct {
+			Error   json.RawMessage `json:"error"`
 			Choices []struct {
 				Delta struct {
 					Content string `json:"content"`
@@ -210,13 +215,17 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 		}
 
 		if err := json.Unmarshal([]byte(dataStr), &chunk); err != nil {
-			continue
+			return fmt.Errorf("invalid %s stream event: %w", p.name, err)
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			return fmt.Errorf("%s returned a stream error", p.name)
 		}
 
 		var c Chunk
 		if len(chunk.Choices) > 0 {
 			c.Text = chunk.Choices[0].Delta.Content
 			c.FinishReason = chunk.Choices[0].FinishReason
+			finished = finished || c.FinishReason != ""
 		}
 		if chunk.Usage != nil {
 			c.InputTokens = chunk.Usage.PromptTokens
@@ -239,6 +248,9 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 	}
 	if !emittedText {
 		return fmt.Errorf("%s stream ended without emitting content", p.name)
+	}
+	if !finished {
+		return fmt.Errorf("%s stream ended before completion", p.name)
 	}
 	return nil
 }

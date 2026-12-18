@@ -137,7 +137,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req ChatRequest) (*Respon
 		OutputTokens: result.Usage.OutputTokens,
 		Provider:     p.name,
 		Model:        modelName,
-		FinishReason: "stop",
+		FinishReason: normalizeFinishReason(result.StopReason),
 	}, nil
 }
 
@@ -194,18 +194,21 @@ func (p *ClaudeProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 				} `json:"usage"`
 			} `json:"message"`
 			Delta *struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
+				StopReason string `json:"stop_reason"`
+				Type       string `json:"type"`
+				Text       string `json:"text"`
 			} `json:"delta"`
 			Usage *struct {
 				OutputTokens int `json:"output_tokens"`
 			} `json:"usage"`
 		}
 		if err := json.Unmarshal([]byte(dataStr), &ev); err != nil {
-			continue
+			return fmt.Errorf("invalid claude stream event: %w", err)
 		}
 
 		switch ev.Type {
+		case "error":
+			return fmt.Errorf("claude returned a stream error")
 		case "message_start":
 			if ev.Message != nil && ev.Message.Usage.InputTokens > 0 {
 				select {
@@ -223,12 +226,16 @@ func (p *ClaudeProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 				}
 			}
 		case "message_delta":
+			var finish string
+			if ev.Delta != nil && ev.Delta.StopReason != "" {
+				finish = normalizeFinishReason(ev.Delta.StopReason)
+			}
 			outTok := 0
 			if ev.Usage != nil {
 				outTok = ev.Usage.OutputTokens
 			}
 			select {
-			case out <- Chunk{OutputTokens: outTok, FinishReason: "stop"}:
+			case out <- Chunk{OutputTokens: outTok, FinishReason: finish}:
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -240,5 +247,5 @@ func (p *ClaudeProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("error reading claude stream: %w", err)
 	}
-	return nil
+	return fmt.Errorf("claude stream ended before message_stop")
 }

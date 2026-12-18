@@ -8,6 +8,7 @@ import (
 
 	"github.com/nikhilsaxena04/omni-router/config"
 	"github.com/nikhilsaxena04/omni-router/provider"
+	"github.com/nikhilsaxena04/omni-router/resilience"
 )
 
 type stubProvider struct {
@@ -179,5 +180,140 @@ func TestRouter_OpenOrSessionTrippedPrimaryCountsAsFailover(t *testing.T) {
 	}
 	if globalResp.Provider != "p2_secondary" || globalResp.FailoverCount != 1 {
 		t.Fatalf("expected p2_secondary with FailoverCount=1 on ForceOpen, got provider=%s failovers=%d", globalResp.Provider, globalResp.FailoverCount)
+	}
+}
+
+type scriptedStream struct {
+	*stubProvider
+	chunks []provider.Chunk
+}
+
+func (s *scriptedStream) Stream(ctx context.Context, _ provider.ChatRequest, out chan<- provider.Chunk) error {
+	s.callCount++
+	for _, chunk := range s.chunks {
+		select {
+		case out <- chunk:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return s.failErr
+}
+
+func TestStreamAttemptMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		primary   []provider.Chunk
+		wantError bool
+	}{
+		{"failure before text", []provider.Chunk{{InputTokens: 900, OutputTokens: 700, FinishReason: "length"}}, false},
+		{"failure after text", []provider.Chunk{{InputTokens: 21}, {Text: "partial"}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := &scriptedStream{
+				stubProvider: &stubProvider{name: "a", failErr: &provider.UpstreamError{StatusCode: 429}},
+				chunks:       tc.primary,
+			}
+			second := &scriptedStream{
+				stubProvider: &stubProvider{name: "b"},
+				chunks:       []provider.Chunk{{InputTokens: 4}, {Text: "winner"}, {FinishReason: "stop"}},
+			}
+			r := NewRouter(&config.RoutingConfig{Priorities: []string{"a", "b"}}, nil, []provider.Provider{first, second})
+			out := make(chan provider.Chunk, 10)
+			result, err := r.ExecuteStream(context.Background(), provider.ChatRequest{Prompt: "test"}, "", out)
+			var text, finish string
+			var input, output int
+			for c := range out {
+				input += c.InputTokens
+				output += c.OutputTokens
+				text += c.Text
+				finish += c.FinishReason
+			}
+			if tc.wantError {
+				if err == nil || second.callCount != 0 || text != "partial" || input != 21 {
+					t.Fatalf("unexpected fallback after text: %v, %q, %d, backup calls %d", err, text, input, second.callCount)
+				}
+				return
+			}
+			if err != nil || result.Provider != "b" || result.FailoverCount != 1 || text != "winner" || input != 4 || output != 0 || finish != "stop" {
+				t.Fatalf("stream leaked metadata: %+v %v %q input=%d output=%d finish=%q", result, err, text, input, output, finish)
+			}
+		})
+	}
+}
+
+func TestCancelledStreamSkipsProvider(t *testing.T) {
+	p := &stubProvider{name: "a"}
+	r := NewRouter(&config.RoutingConfig{Priorities: []string{"a"}}, nil, []provider.Provider{p})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out := make(chan provider.Chunk, 2)
+	_, err := r.ExecuteStream(ctx, provider.ChatRequest{Prompt: "test"}, "", out)
+	if err != context.Canceled || p.callCount != 0 {
+		t.Fatalf("cancelled stream: err=%v calls=%d", err, p.callCount)
+	}
+}
+
+type waitingStream struct {
+	*stubProvider
+	ready chan struct{}
+	text  bool
+}
+
+func (s *waitingStream) Stream(ctx context.Context, _ provider.ChatRequest, out chan<- provider.Chunk) error {
+	out <- provider.Chunk{InputTokens: 42}
+	close(s.ready)
+	if s.text {
+		out <- provider.Chunk{Text: "first"}
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestCancelDuringStreamReleasesProbe(t *testing.T) {
+	for _, name := range []string{"before text", "after text"} {
+		t.Run(name, func(t *testing.T) {
+			first := &waitingStream{stubProvider: &stubProvider{name: "a"}, ready: make(chan struct{}), text: name == "after text"}
+			backup := &stubProvider{name: "b", respText: "wrong provider"}
+			r := NewRouter(&config.RoutingConfig{Priorities: []string{"a", "b"}}, nil, []provider.Provider{first, backup})
+			cb := resilience.NewCircuitBreaker(1, time.Minute, 0)
+			cb.ForceOpen()
+			r.providers["a"].Circuit = cb
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			out := make(chan provider.Chunk)
+			result := make(chan error, 1)
+			go func() {
+				_, err := r.ExecuteStream(ctx, provider.ChatRequest{Prompt: "test"}, "", out)
+				result <- err
+			}()
+			select {
+			case <-first.ready:
+			case <-time.After(time.Second):
+				t.Fatal("probe never started")
+			}
+			if first.text {
+				select {
+				case got := <-out:
+					if got.Text != "first" || got.InputTokens != 42 {
+						t.Fatalf("wrong first chunk: %+v", got)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("missing first chunk")
+				}
+			}
+			cancel()
+			select {
+			case err := <-result:
+				if err != context.Canceled || backup.callCount != 0 || !cb.CanAttempt() {
+					t.Fatalf("err=%v backups=%d state=%s", err, backup.callCount, cb.State())
+				}
+				if _, ok := <-out; ok {
+					t.Error("expected closed router output")
+				}
+			case <-time.After(time.Second):
+				t.Fatal("stream did not stop after cancellation")
+			}
+		})
 	}
 }
