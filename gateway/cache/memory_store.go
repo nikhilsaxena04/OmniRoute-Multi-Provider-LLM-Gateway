@@ -50,8 +50,8 @@ func (s *MemoryStore) GetExact(_ context.Context, key string) (*Entry, bool, err
 	return &cp, true, nil
 }
 
-func (s *MemoryStore) SearchSemantic(_ context.Context, partition string, queryVec []float32, threshold float64) (*SearchMatch, error) {
-	if len(queryVec) == 0 {
+func (s *MemoryStore) SearchSemantic(_ context.Context, partition string, query SemanticQuery, threshold float64) (*SearchMatch, error) {
+	if len(query.Vector) == 0 {
 		return nil, nil
 	}
 	now := time.Now()
@@ -69,10 +69,10 @@ func (s *MemoryStore) SearchSemantic(_ context.Context, partition string, queryV
 			expired = append(expired, elem)
 			continue
 		}
-		if ent.Partition != partition || len(ent.Vector) != len(queryVec) {
+		if !query.accepts(ent, partition) {
 			continue
 		}
-		score := CosineSimilarityNormalized(queryVec, ent.Vector)
+		score := CosineSimilarityNormalized(query.Vector, ent.Vector)
 		if score > bestScore {
 			bestScore = score
 			bestElem = elem

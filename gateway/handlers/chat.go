@@ -116,9 +116,9 @@ func writeDemoRateLimitError(w http.ResponseWriter, msg string, retryAfterSec in
 	w.WriteHeader(http.StatusTooManyRequests)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"error": map[string]any{
-			"message":           msg,
-			"type":              "rate_limit_error",
-			"code":              "demo_rate_limit",
+			"message":             msg,
+			"type":                "rate_limit_error",
+			"code":                "demo_rate_limit",
 			"retry_after_seconds": retryAfterSec,
 		},
 	})
@@ -141,20 +141,11 @@ func (h *ChatHandler) prepareDemoScope(w http.ResponseWriter, r *http.Request, r
 			return ctx, "", rawTenant, false
 		}
 		sid := h.Demo.EnsureSession(w, r)
-		effectiveTenant := "demo:" + sid
-		if rawTenant != "" {
-			effectiveTenant += ":" + rawTenant
-		}
-		h.Demo.RegisterPartition(sid, cache.BuildPartition(effectiveTenant, req.Model, req.SystemPrompt()))
 		ctx = router.WithSessionTrips(ctx, h.Demo.TrippedMap(sid))
-		return ctx, sid, effectiveTenant, true
+		return ctx, sid, rawTenant, true
 	}
 
-	sid := h.Demo.SessionIDFromRequest(r)
-	if sid != "" {
-		h.Demo.RegisterPartition(sid, cache.BuildPartition(rawTenant, req.Model, req.SystemPrompt()))
-	}
-	return ctx, sid, rawTenant, true
+	return ctx, h.Demo.SessionIDFromRequest(r), rawTenant, true
 }
 
 func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -180,10 +171,20 @@ func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	strategy := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
+	// In public demo mode, keep API-key traffic separate from cookie-only sandbox traffic.
+	cacheSession := sid
+	if h.Demo != nil && h.Demo.DemoMode && !h.Demo.IsDemoSessionRequest(r) {
+		cacheSession = ""
+	}
+	prepared := h.Cache.Prepare(tenantID, cacheSession, strategy, req, r.Header.Get("X-OmniRoute-Cache"))
+	if cacheSession != "" && prepared.Partition() != "" {
+		h.Demo.RegisterPartition(sid, prepared.Partition())
+	}
 	if req.Stream {
-		h.handleStream(w, r.WithContext(ctx), req, sid, tenantID)
+		h.handleStream(w, r.WithContext(ctx), req, sid, strategy, prepared)
 	} else {
-		h.handleComplete(w, r.WithContext(ctx), req, sid, tenantID)
+		h.handleComplete(w, r.WithContext(ctx), req, sid, strategy, prepared)
 	}
 }
 
@@ -219,16 +220,14 @@ func isLegacyFormat(r *http.Request) bool {
 		strings.EqualFold(r.URL.Query().Get("format"), "legacy")
 }
 
-func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, tenantID string) {
+func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, strategyOverride string, prepared cache.PreparedRequest) {
 	start := time.Now()
-	cacheDirective := strings.TrimSpace(r.Header.Get("X-OmniRoute-Cache"))
-	strategyOverride := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
 	thresholdOverride := parseThresholdOverride(r)
 
 	// 1. Check Two-Tier Cache (L1 Exact -> L2 Semantic)
 	cacheOutcome := string(cache.OutcomeBypass)
 	if h.Cache != nil {
-		res := h.Cache.Lookup(r.Context(), tenantID, req, cacheDirective, thresholdOverride)
+		res := h.Cache.LookupPrepared(r.Context(), prepared, thresholdOverride)
 		cacheOutcome = string(res.Outcome)
 		if (res.Outcome == cache.OutcomeExactHit || res.Outcome == cache.OutcomeSemanticHit) && res.Entry != nil {
 			durMs := float64(time.Since(start).Microseconds()) / 1000.0
@@ -330,7 +329,7 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 
 	// 3. Populate Two-Tier Cache & Fire-and-Forget Cloud Observability
 	if h.Cache != nil {
-		go h.Cache.Store(context.Background(), tenantID, req, cacheDirective, resp)
+		go h.Cache.StorePrepared(context.Background(), prepared, resp)
 	}
 	promptSummary := req.LastUserPrompt()
 	if h.Demo != nil {
@@ -402,7 +401,7 @@ func writeSSEJSON(w http.ResponseWriter, flusher http.Flusher, payload any) {
 	flusher.Flush()
 }
 
-func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, tenantID string) {
+func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, sid, strategyOverride string, prepared cache.PreparedRequest) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeJSONError(w, http.StatusInternalServerError, "server_error", "Streaming not supported by response writer")
@@ -410,8 +409,6 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 	}
 
 	start := time.Now()
-	cacheDirective := strings.TrimSpace(r.Header.Get("X-OmniRoute-Cache"))
-	strategyOverride := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
 	thresholdOverride := parseThresholdOverride(r)
 	legacySSE := isLegacyFormat(r)
 	compID := newCompletionID()
@@ -420,7 +417,7 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 	// 1. Check Two-Tier Cache for instant SSE replay (<5ms TTFT, $0 cost!)
 	cacheOutcome := string(cache.OutcomeBypass)
 	if h.Cache != nil {
-		res := h.Cache.Lookup(r.Context(), tenantID, req, cacheDirective, thresholdOverride)
+		res := h.Cache.LookupPrepared(r.Context(), prepared, thresholdOverride)
 		cacheOutcome = string(res.Outcome)
 		if (res.Outcome == cache.OutcomeExactHit || res.Outcome == cache.OutcomeSemanticHit) && res.Entry != nil {
 			ent := res.Entry
@@ -504,9 +501,13 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 
 	var fullText strings.Builder
 	inTokens, outTokens := 0, 0
+	finish := "stop"
 	sentRole := false
 
 	for chunk := range chunkChan {
+		if chunk.FinishReason != "" {
+			finish = chunk.FinishReason
+		}
 		if chunk.InputTokens > 0 {
 			inTokens = chunk.InputTokens
 		}
@@ -598,11 +599,11 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 		Cost:          cost,
 		Provider:      provName,
 		Model:         modelName,
-		FinishReason:  "stop",
+		FinishReason:  finish,
 		FailoverCount: failovers,
 	}
 	if h.Cache != nil {
-		go h.Cache.Store(context.Background(), tenantID, req, cacheDirective, synthResp)
+		go h.Cache.StorePrepared(context.Background(), prepared, synthResp)
 	}
 	promptSummary := req.LastUserPrompt()
 	if h.Demo != nil {
@@ -627,7 +628,6 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 	}
 
 	if !legacySSE {
-		stopStr := "stop"
 		telemetry := omniRouteTelemetry{
 			Provider:      provName,
 			Model:         modelName,
@@ -638,7 +638,7 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 		}
 		writeSSEJSON(w, flusher, openAIStreamChunk{
 			ID: compID, Object: "chat.completion.chunk", Created: created, Model: modelName,
-			Choices:   []openAIStreamChoice{{Index: 0, Delta: openAIStreamDelta{}, FinishReason: &stopStr}},
+			Choices:   []openAIStreamChoice{{Index: 0, Delta: openAIStreamDelta{}, FinishReason: &finish}},
 			Usage:     &openAIUsage{PromptTokens: inTokens, CompletionTokens: outTokens, TotalTokens: inTokens + outTokens},
 			OmniRoute: &telemetry,
 		})

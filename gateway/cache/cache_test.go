@@ -22,7 +22,6 @@ func TestTwoTierCache_ExactAndSemanticParaphrase(t *testing.T) {
 	seedReq := provider.ChatRequest{
 		Model: "auto",
 		Messages: []provider.Message{
-			{Role: "system", Content: "Answer concisely."},
 			{Role: "user", Content: "What HTTP status code means 'Too Many Requests'?"},
 		},
 	}
@@ -52,11 +51,10 @@ func TestTwoTierCache_ExactAndSemanticParaphrase(t *testing.T) {
 		t.Errorf("unexpected cached response: %s", exact.Entry.ResponseText)
 	}
 
-	// 3. Paraphrased query in same tenant + system prompt -> L2 SEMANTIC_HIT
+	// 3. Paraphrased single-turn query in same tenant -> L2 SEMANTIC_HIT
 	paraphraseReq := provider.ChatRequest{
 		Model: "auto",
 		Messages: []provider.Message{
-			{Role: "system", Content: "Answer concisely."},
 			{Role: "user", Content: "Which HTTP code is returned for rate limiting / too many requests?"},
 		},
 	}
@@ -72,7 +70,6 @@ func TestTwoTierCache_ExactAndSemanticParaphrase(t *testing.T) {
 	unrelatedReq := provider.ChatRequest{
 		Model: "auto",
 		Messages: []provider.Message{
-			{Role: "system", Content: "Answer concisely."},
 			{Role: "user", Content: "What is the time complexity of binary search?"},
 		},
 	}

@@ -1,0 +1,12 @@
+[
+  {"split":"tuning","seed":"What HTTP status code means Too Many Requests?","query":"Which HTTP code is returned when rate limiting / too many requests?","reuse":true},
+  {"split":"tuning","seed":"What is the time complexity of binary search?","query":"What is the space complexity of binary search?","reuse":false},
+  {"split":"tuning","seed":"What is the capital of France?","query":"What is the population of the capital of France?","reuse":false},
+  {"split":"tuning","seed":"How does a token bucket rate limiter work?","query":"Describe token bucket burst and refill rate limiting.","reuse":true},
+  {"split":"held-out","seed":"Convert USD to INR","query":"Convert INR to USD","reuse":false},
+  {"split":"held-out","seed":"What is the standard boiling point of water in Celsius?","query":"What is water's boiling temperature at normal pressure, in degrees Celsius?","reuse":true},
+  {"split":"held-out","seed":"What is the standard boiling point of water in Celsius?","query":"What is the standard boiling point of water in Fahrenheit?","reuse":false},
+  {"split":"held-out","seed":"Which countries joined the EU in 2004?","query":"Which countries joined the EU in 2007?","reuse":false},
+  {"split":"held-out","seed":"Does this road allow trucks?","query":"Does this road prohibit trucks?","reuse":false},
+  {"split":"held-out","seed":"Print foo in Python.","query":"Print Foo in Python.","reuse":false}
+]

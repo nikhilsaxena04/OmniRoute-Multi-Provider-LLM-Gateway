@@ -31,7 +31,7 @@ func NewLocalSemanticEmbedder(dims int) *LocalSemanticEmbedder {
 	return &LocalSemanticEmbedder{dims: dims}
 }
 
-func (e *LocalSemanticEmbedder) Name() string    { return "local-semantic-384" }
+func (e *LocalSemanticEmbedder) Name() string    { return fmt.Sprintf("local-semantic-%d", e.dims) }
 func (e *LocalSemanticEmbedder) Dimensions() int { return e.dims }
 
 var stopWords = map[string]bool{
