@@ -81,7 +81,6 @@
 
     arenaForm: document.getElementById("arenaForm"),
     arenaPromptInput: document.getElementById("arenaPromptInput"),
-    arenaCountPill: document.getElementById("arenaCountPill"),
     runArenaBtn: document.getElementById("runArenaBtn"),
     emptyCompareBtn: document.getElementById("emptyCompareBtn"),
     compareEmptyState: document.getElementById("compareEmptyState"),
@@ -289,13 +288,14 @@
       .slice(0, 40)
       .map((ev) => {
         const cacheTag = ev.cache || (ev.message ? "event" : "—");
+        const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
         const statusCls = ev.status >= 400 ? "t-err" : "t-ok";
         return `
           <div class="log-row">
             <span>${UI.escapeHTML(ev.timestamp || "")}</span>
             <span class="log-col-hide-sm">${UI.escapeHTML(ev.route || "")}</span>
             <span>${UI.escapeHTML(ev.provider || "—")}</span>
-            <span>${UI.escapeHTML(cacheTag)}${ev.similarity ? ` (${Number(ev.similarity).toFixed(2)})` : ""}</span>
+            <span>${UI.escapeHTML(cacheTag)}${similarity == null ? "" : ` (${similarity.toFixed(2)})`}</span>
             <span>${UI.formatMs(ev.latency_ms)}</span>
             <span class="${statusCls}">${ev.status || 200}</span>
           </div>`;
@@ -329,6 +329,13 @@
   }
 
   // Live Status Polling via /api/stats (session-aware, truthful)
+  let publicDemoMode = false;
+  const keylessModel = "omniroute/keyless";
+  const simulatorModel = "omniroute/demo";
+  const chatModeNote = document.getElementById("chatModeNote");
+  const isSimulated = (p) => p.type === "demo" || p.type === "sandbox";
+  const includeLive = document.getElementById("compareIncludeLive");
+
   async function refreshStatus() {
     try {
       const res = await fetch("/api/stats", { headers: authHeaders(), cache: "no-store" });
@@ -336,6 +343,7 @@
       const data = await res.json();
       const providers = data.providers || [];
       knownProviders = providers;
+      publicDemoMode = data.demo_mode === true;
 
       if (els.sessionModeLabel) {
         els.sessionModeLabel.textContent = data.demo_mode ? "Demo · your session" : "Local · session";
@@ -345,7 +353,11 @@
       const ratio = `${healthyCount}/${providers.length}`;
       if (els.appHealthy) els.appHealthy.textContent = ratio;
       if (els.sidebarHealthPill) els.sidebarHealthPill.textContent = ratio;
-      if (els.arenaCountPill) els.arenaCountPill.textContent = `${providers.length} active`;
+      const simulators = providers.filter(isSimulated);
+      if (includeLive) {
+        includeLive.closest("label").classList.toggle("hidden",
+          !publicDemoMode || !!els.apiKeyInput?.value.trim() || simulators.length === 0 || simulators.length === providers.length);
+      }
 
       const hasReqs = (data.requests || 0) > 0;
       const totalHits = (data.l1_hits || 0) + (data.l2_hits || 0);
@@ -371,14 +383,16 @@
         els.sbSaved.textContent = savedStr;
         els.sbSaved.setAttribute("title", savedTip);
       }
+      // Redis only tracks a process-local estimate. It has no session count.
+      const entries = data.cache_backend === "redis" && data.session_scoped ? null : data.cache_entries;
       if (els.graphCacheMeta) {
-        els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${data.cache_entries ?? 0}`;
+        els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${entries ?? "—"}`;
       }
 
       if (els.cacheAvgMs) els.cacheAvgMs.textContent = avgCachedStr;
       if (els.cacheHitPct) els.cacheHitPct.textContent = hitPct;
       if (els.cacheEntriesCount) {
-        els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? UI.formatCount(data.cache_entries ?? 0) : "—";
+        els.cacheEntriesCount.textContent = entries != null && (hasReqs || entries > 0) ? UI.formatCount(entries) : "—";
       }
       if (els.cacheSavedTotal) {
         els.cacheSavedTotal.textContent = savedStr;
@@ -544,39 +558,73 @@
     }
   }
 
+  function updateChatModeNote() {
+    if (!chatModeNote || !els.modelSelect) return;
+    const model = els.modelSelect.value;
+    const provider = knownProviders.find((p) => p.name === model);
+    if (model === keylessModel) {
+      chatModeNote.textContent = "Sends your prompt to an anonymous live provider. Avoid sharing private information. Responses may queue. Web search is unavailable.";
+    } else if (model === simulatorModel || (provider && isSimulated(provider))) {
+      chatModeNote.textContent = "Uses scripted demo answers to show routing, cache reuse and failover.";
+    } else if (provider) {
+      chatModeNote.textContent = "Uses the selected upstream or a reported backup. Cache settings apply.";
+    } else {
+      chatModeNote.textContent = "Uses the selected routing strategy. The response labels its source.";
+    }
+    els.cachePolicySelect.classList.toggle("hidden", model === keylessModel);
+  }
+
+  function pickChatModel(model) {
+    els.modelSelect.value = model;
+    updateChatModeNote();
+  }
+
   function syncModelDropdown(providers) {
     if (!els.modelSelect) return;
     const cur = els.modelSelect.value;
     const opts = [
+      `<option value="${keylessModel}">Live models (no API key)</option>`,
+      `<option value="${simulatorModel}">Simulated demo</option>`,
       `<option value="auto">Auto (priority + failover)</option>`,
       `<option value="fastest">Fastest (lowest latency)</option>`,
       `<option value="cheapest">Cheapest ($/1M tokens)</option>`,
       `<optgroup label="Specific provider">`,
-      ...providers.map((p) => `<option value="${UI.escapeHTML(p.name)}">${UI.escapeHTML(p.display_name || p.name)} (${UI.escapeHTML(p.model_id)})</option>`),
+      ...providers.map((p) => `<option value="${UI.escapeHTML(p.name)}">${UI.escapeHTML(p.display_name || p.name)}${isSimulated(p) ? " · simulated" : ""} (${UI.escapeHTML(p.model_id)})</option>`),
       `</optgroup>`,
     ];
     els.modelSelect.innerHTML = opts.join("");
     if ([...els.modelSelect.options].some((o) => o.value === cur)) {
       els.modelSelect.value = cur;
     }
+    updateChatModeNote();
   }
 
+  els.modelSelect?.addEventListener("change", updateChatModeNote);
+  updateChatModeNote();
+
   async function toggleCircuit(provider, action) {
-    const res = await fetch("/v1/admin/circuit", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ provider, action }),
-    });
-    if (res.ok) {
-      const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
-      UI.showToast(
-        action === "trip"
-          ? `${friendly} Open in your session — next Playground request fails over`
-          : `Restored ${friendly} to Closed`,
-        action === "trip" ? "info" : "success"
-      );
+    let res;
+    try {
+      res = await fetch("/v1/admin/circuit", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ provider, action }),
+      });
+    } catch (error) {
+      UI.showToast(`Circuit ${action} failed: ${error.message}`, "danger");
+      return false;
     }
+    if (!res.ok) {
+      UI.showToast(`Circuit ${action} failed (HTTP ${res.status})`, "danger");
+      return false;
+    }
+    const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
+    UI.showToast(
+      action === "trip" ? `Opened the circuit for ${friendly}` : `Reset the circuit for ${friendly}`,
+      action === "trip" ? "info" : "success"
+    );
     await refreshStatus();
+    return true;
   }
 
   if (els.sbSyncBtn) els.sbSyncBtn.addEventListener("click", refreshStatus);
@@ -632,6 +680,7 @@
     els.presetAskBtn.addEventListener("click", () => {
       els.promptInput.value = "What HTTP status code means Too Many Requests?";
       updateCharCounter();
+      pickChatModel(simulatorModel);
       els.cachePolicySelect.value = "";
       els.chatForm.requestSubmit();
     });
@@ -640,19 +689,37 @@
     els.presetParaphraseBtn.addEventListener("click", () => {
       els.promptInput.value = "Which HTTP code is returned when rate limiting / too many requests?";
       updateCharCounter();
+      pickChatModel(simulatorModel);
       els.cachePolicySelect.value = "";
       els.chatForm.requestSubmit();
     });
   }
   if (els.presetOutageBtn) {
     els.presetOutageBtn.addEventListener("click", async () => {
-      const target = knownProviders.find((p) => p.state !== "OPEN")?.name || "pollinations_live";
-      await toggleCircuit(target, "trip");
-      els.promptInput.value = "Explain sliding-window circuit breakers in two sentences.";
-      updateCharCounter();
-      els.cachePolicySelect.value = "bypass";
-      await dispatchChat();
-      els.cachePolicySelect.value = "";
+      if (guidedDemoRunning || els.sendChatBtn.disabled || els.presetOutageBtn.disabled) return;
+      if (publicDemoMode && els.apiKeyInput?.value.trim()) {
+        UI.showToast("Clear the API key to simulate an outage in your demo session.", "warn");
+        return;
+      }
+      const available = knownProviders.filter((p) => p.state !== "OPEN");
+      const target = available.find(isSimulated)?.name;
+      if (!target) {
+        UI.showToast("No simulated provider is available to trip.", "warn");
+        return;
+      }
+      els.presetOutageBtn.disabled = true;
+      try {
+        if (await toggleCircuit(target, "trip")) {
+          await dispatchChat({
+            model: target,
+            prompt: "Explain sliding-window circuit breakers in two sentences.",
+            cacheDir: "bypass",
+          });
+        }
+      } finally {
+        await toggleCircuit(target, "reset");
+        els.presetOutageBtn.disabled = false;
+      }
     });
   }
 
@@ -667,7 +734,7 @@
 
     const model = opts.model ?? els.modelSelect.value;
     const stream = opts.stream !== undefined ? opts.stream : els.streamToggle.checked;
-    const cacheDir = opts.cacheDir !== undefined ? opts.cacheDir : els.cachePolicySelect.value;
+    const cacheDir = model === keylessModel ? "bypass" : (opts.cacheDir ?? els.cachePolicySelect.value);
     const tenant = (els.tenantInput ? els.tenantInput.value.trim() : "") || "demo-workspace";
     const tau = els.tauSlider ? els.tauSlider.value : "0.78";
 
@@ -696,13 +763,11 @@
       const res = await fetch("/v1/chat/completions", {
         method: "POST",
         headers: authHeaders(extraHeaders),
+        signal: opts.signal,
         body: JSON.stringify({
           model,
           stream,
-          messages: [
-            { role: "system", content: "You are a sharp, concise systems engineering assistant." },
-            { role: "user", content: prompt },
-          ],
+          messages: [{ role: "user", content: prompt }],
         }),
       });
 
@@ -734,6 +799,7 @@
       }
 
       let meta = null;
+      let finishReason = "";
       const formatProseHTML = (raw) =>
         UI.escapeHTML(raw || "")
           .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -745,22 +811,18 @@
         const data = await res.json();
         els.chatOutput.innerHTML = formatProseHTML(data.choices?.[0]?.message?.content || "");
         meta = data.omniroute;
+        finishReason = data.choices?.[0]?.finish_reason || "";
       } else {
         let streamedText = "";
         els.chatOutput.textContent = "";
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
+        let streamError = null;
+        let finished = false;
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          if (!gotFirstToken) {
-            gotFirstToken = true;
-            clearInterval(waitTimer);
-            const ttftMs = Math.max(0.1, performance.now() - t0);
-            els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
-            els.respTelemetryFoot.innerHTML = `<span>First token in ${UI.formatMs(ttftMs)}</span>`;
-          }
           buf += dec.decode(value, { stream: true });
           const lines = buf.split("\n");
           buf = lines.pop() || "";
@@ -768,27 +830,40 @@
             const line = raw.trim();
             if (!line.startsWith("data:")) continue;
             const payload = line.slice(5).trim();
-            if (payload === "[DONE]") continue;
-            try {
-              const chunk = JSON.parse(payload);
-              const delta = chunk.choices?.[0]?.delta?.content;
-              if (delta) {
-                streamedText += delta;
-                els.chatOutput.innerHTML = formatProseHTML(streamedText);
+            if (payload === "[DONE]") {
+              finished = true;
+              continue;
+            }
+            const chunk = JSON.parse(payload);
+            const delta = chunk.choices?.[0]?.delta?.content;
+            if (delta) {
+              if (!gotFirstToken) {
+                gotFirstToken = true;
+                clearInterval(waitTimer);
+                const ttftMs = performance.now() - t0;
+                els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
+                els.respTelemetryFoot.innerHTML = `<span>First text in ${UI.formatMs(ttftMs)}</span>`;
               }
-              if (chunk.omniroute) meta = chunk.omniroute;
-            } catch {}
+              streamedText += delta;
+              els.chatOutput.innerHTML = formatProseHTML(streamedText);
+            }
+            if (chunk.error) streamError = chunk.error.message || "The upstream stream failed";
+            if (chunk.omniroute) meta = chunk.omniroute;
+            finishReason = chunk.choices?.[0]?.finish_reason || finishReason;
           }
         }
+        if (streamError) throw new Error(streamError);
+        if (!finished) throw new Error("The stream ended before completion.");
       }
 
       const clientMs = Math.max(0.1, performance.now() - t0);
-      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs);
+      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason);
     } catch (err) {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", "Request failed");
+      const errorTitle = model === keylessModel ? "Live request failed" : "Request failed";
+      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", errorTitle);
       els.chatOutput.innerHTML = `
         <div class="inline-error-card">
-          <strong>Request failed</strong>
+          <strong>${errorTitle}</strong>
           <p>${UI.escapeHTML(err.message)}</p>
           <div><button type="button" class="btn-subtle-xs" id="retryChatBtn">Retry</button></div>
         </div>`;
@@ -800,60 +875,77 @@
       clearInterval(waitTimer);
       els.sendChatBtn.disabled = false;
       await refreshStatus();
+      refreshPublicStats();
     }
   }
 
-  function recordDispatchTelemetry(prompt, meta, headers, clientMs) {
-    const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache") || "MISS";
+  function cacheOutcomeLabel(state, directive) {
+    switch (state) {
+      case "MISS": return "Upstream miss";
+      case "BYPASS": return directive === "refresh" ? "Fresh answer · refresh" : "Cache bypassed";
+      case "BYPASS_ERROR": return "Cache unavailable · routed";
+      case "EXACT_HIT": return "L1 exact hit";
+      case "SEMANTIC_HIT": return "L2 semantic hit";
+      default: return "Cache outcome unavailable";
+    }
+  }
+
+  function telemetryNumber(value) {
+    if (value == null || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function generationCostLabel(result) {
+    const cost = result.cost == null ? "Generation cost unavailable" : UI.formatUSD(result.cost, { perRequest: true });
+    return result.saved > 0 ? `${cost} · estimated savings ${UI.formatUSD(result.saved, { perRequest: true })}` : cost;
+  }
+
+  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive, finishReason) {
+    const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache");
     const prov = meta?.provider || headers.get("X-OmniRoute-Provider") || "router";
     const mod = meta?.model || headers.get("X-OmniRoute-Model") || "";
-    const sim = meta?.similarity ?? parseFloat(headers.get("X-OmniRoute-Cache-Similarity") || "0");
-    const cost = meta?.cost_usd ?? parseFloat(headers.get("X-OmniRoute-Cost-USD") || "0");
-    const saved = meta?.cost_saved_usd ?? parseFloat(headers.get("X-OmniRoute-Cost-Saved-USD") || "0");
+    const sim = telemetryNumber(meta?.similarity ?? headers.get("X-OmniRoute-Cache-Similarity"));
+    const cost = telemetryNumber(meta?.cost_usd ?? headers.get("X-OmniRoute-Cost-USD"));
+    const saved = telemetryNumber(meta?.cost_saved_usd ?? headers.get("X-OmniRoute-Cost-Saved-USD"));
     const failovers = meta?.failover_count ?? parseInt(headers.get("X-OmniRoute-Failover-Count") || "0", 10);
     const ms = meta?.latency_ms !== undefined ? meta.latency_ms : clientMs;
     const isHit = cacheState === "EXACT_HIT" || cacheState === "SEMANTIC_HIT";
 
     lastRoutedProvider = prov;
 
-    if (cacheState === "SEMANTIC_HIT") {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("hit", `L2 hit · cos ${Number(sim).toFixed(2)}`);
-    } else if (cacheState === "EXACT_HIT") {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("hit", "L1 exact hit");
-    } else if (failovers > 0) {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("failover", `Failover (${failovers})`);
-    } else {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Upstream miss");
-    }
+    const label = cacheOutcomeLabel(cacheState, directive);
+    const score = cacheState === "SEMANTIC_HIT" && sim != null ? `cos ${sim.toFixed(2)}` : "";
+    const outcome = [label, score].filter(Boolean).join(" · ");
+    const badge = isHit ? "hit" : failovers > 0 ? "failover" : cacheState === "BYPASS_ERROR" ? "warn" : "miss";
+    els.respCacheBadge.innerHTML = UI.statusBadgeHTML(badge, failovers > 0 && !isHit ? `Failover (${failovers}) · ${label}` : outcome);
 
-    const friendly = knownProviders.find((p) => p.name === prov)?.display_name || prov;
+    const servingProvider = knownProviders.find((p) => p.name === prov);
+    const friendly = servingProvider?.display_name || prov;
+    const source = servingProvider
+      ? isSimulated(servingProvider)
+        ? (isHit ? "Cached simulated answer" : "Simulated answer")
+        : (isHit ? "Cached model answer" : "Live model answer")
+      : "";
     if (els.graphCacheNode) els.graphCacheNode.classList.toggle("flash-hit", isHit);
     if (els.graphCachePill) {
-      els.graphCachePill.textContent =
-        cacheState === "SEMANTIC_HIT" && sim > 0
-          ? `L2 cos=${Number(sim).toFixed(2)} · ${UI.formatMs(ms)}`
-          : cacheState === "EXACT_HIT"
-            ? `L1 exact · ${UI.formatMs(ms)}`
-            : failovers > 0
-              ? `Failover → ${friendly}`
-              : `Miss → ${friendly}`;
+      els.graphCachePill.textContent = `${outcome} → ${friendly}`;
     }
-    const costPart = isHit
-      ? `cost $0.00 (saved ${UI.formatUSD(saved, { perRequest: true })})`
-      : `cost ${UI.formatUSD(cost, { perRequest: true })}`;
-    const items = [`${cacheState}`, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart];
+    const costPart = generationCostLabel({ cost, saved });
+    const items = [source, label, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart].filter(Boolean);
     if (failovers > 0) items.push(`failovers: ${failovers}`);
+    if (finishReason === "length") items.push("Output limit reached");
     els.respTelemetryFoot.innerHTML = items.map((x) => `<span>${UI.escapeHTML(x)}</span>`).join("");
 
     latencySamples.push(Math.max(0.5, Number(ms)));
-    const hitsCount = sessionEvents.filter((e) => e.cache === "EXACT_HIT" || e.cache === "SEMANTIC_HIT").length + (isHit ? 1 : 0);
-    cacheHitSamples.push(Math.round((hitsCount / Math.max(1, latencySamples.length)) * 100));
+    // The SSE event may arrive before or after this response. Sample each completion once.
+    cacheHitSamples.push(isHit ? 1 : 0);
     if (latencySamples.length > 20) {
       latencySamples.shift();
       cacheHitSamples.shift();
     }
 
-    return { cacheState, prov, friendly, mod, sim, cost, saved, failovers, ms };
+    return { cacheState, label, score, outcome, isHit, prov, friendly, mod, sim, cost, saved, failovers, ms };
   }
 
   if (els.chatForm) {
@@ -896,11 +988,11 @@
               .slice(0, 20)
               .map((ev) => {
                 const isHit = ev.cache === "EXACT_HIT" || ev.cache === "SEMANTIC_HIT";
-                const simStr = ev.similarity ? Number(ev.similarity).toFixed(2) : "—";
+                const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
+                const simStr = similarity == null ? "—" : similarity.toFixed(2);
                 const matched = ev.matched_prompt ? ev.matched_prompt : "—";
-                const badge = isHit
-                  ? UI.statusBadgeHTML("hit", ev.cache === "EXACT_HIT" ? "L1 exact" : "L2 semantic")
-                  : UI.statusBadgeHTML("miss", "Miss");
+                const kind = isHit ? "hit" : ev.cache === "BYPASS_ERROR" ? "warn" : "miss";
+                const badge = UI.statusBadgeHTML(kind, cacheOutcomeLabel(ev.cache));
                 return `
                   <tr>
                     <td>${UI.escapeHTML(ev.prompt || "—")}</td>
@@ -918,9 +1010,9 @@
 
   async function runParaphraseDemoFromCache() {
     switchTab("playground");
-    await dispatchChat({ prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
-    await new Promise((r) => setTimeout(r, 80));
-    await dispatchChat({ prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
+    const seed = await dispatchChat({ model: simulatorModel, prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
+    if (!seed) return;
+    await dispatchChat({ model: simulatorModel, prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
     switchTab("cache");
   }
   if (els.cacheRunParaphraseBtn) {
@@ -928,22 +1020,29 @@
   }
 
   // Compare Tab
-  async function runCompare(overridePrompt = null) {
+  async function runCompare(overridePrompt = null, { guided = false, signal } = {}) {
     const prompt = (overridePrompt ?? els.arenaPromptInput.value).trim();
     if (!prompt) return null;
     if (overridePrompt !== null) els.arenaPromptInput.value = prompt;
+    const body = { prompt };
+    if (guided) {
+      body.providers = knownProviders.filter(isSimulated).map((p) => p.name);
+    } else if (includeLive?.checked && !includeLive.closest("label").classList.contains("hidden")) {
+      body.providers = knownProviders.map((p) => p.name);
+    }
 
     els.runArenaBtn.disabled = true;
     if (els.compareEmptyState) els.compareEmptyState.classList.add("hidden");
     if (els.compareResultsWrap) els.compareResultsWrap.classList.remove("hidden");
-    els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
+    els.compareTableBody.innerHTML = `<tr><td colspan="4"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
     els.arenaCards.innerHTML = "";
 
     try {
       const res = await fetch("/v1/compare", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ prompt }),
+        signal,
+        body: JSON.stringify(body),
       });
 
       if (res.status === 429) {
@@ -951,7 +1050,7 @@
         try { errJson = await res.json(); } catch {}
         const retrySec = Number(errJson?.error?.retry_after_seconds || res.headers.get("Retry-After") || 0);
         const retryHint = retrySec > 0 ? `Retry in ~${retrySec}s.` : "Please wait a few seconds and retry.";
-        els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p><div><button type="button" class="btn-subtle-xs" id="retry429CompareBtn">Retry</button></div></div></td></tr>`;
+        els.compareTableBody.innerHTML = `<tr><td colspan="4"><div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p><div><button type="button" class="btn-subtle-xs" id="retry429CompareBtn">Retry</button></div></div></td></tr>`;
         document.getElementById("retry429CompareBtn")?.addEventListener("click", () => runCompare(prompt));
         return null;
       }
@@ -963,31 +1062,33 @@
       if (els.arenaWallTime) els.arenaWallTime.textContent = `Wall time ${UI.formatMs(data.total_wall_ms)}`;
 
       const results = (data.results || []).slice().sort((a, b) => {
-        if (!!a.error !== !!b.error) return a.error ? 1 : -1;
-        return (a.latency_ms || 0) - (b.latency_ms || 0);
+        if (!!a.response !== !!b.response) return a.response ? -1 : 1;
+        if (!!a.skipped !== !!b.skipped) return a.skipped ? 1 : -1;
+        return (a.latency_ms ?? Infinity) - (b.latency_ms ?? Infinity);
       });
-      const winner = results.find((r) => !r.error);
+      const winner = results.find((r) => r.response);
 
       els.compareTableBody.innerHTML = results
         .map((r) => {
-          const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
+          const provider = knownProviders.find((p) => p.name === r.provider);
+          const friendly = provider?.display_name || r.provider;
+          const source = provider ? (isSimulated(provider) ? " · Simulated" : " · Live") : "";
           const isWinner = winner && winner.provider === r.provider;
           const toks = (r.response?.InputTokens || 0) + (r.response?.OutputTokens || 0);
-          const status = r.error
-            ? UI.statusBadgeHTML("error", "Error")
-            : isWinner
-              ? UI.statusBadgeHTML("closed", "Fastest")
-              : UI.statusBadgeHTML("closed", "OK");
+          const status = r.skipped
+            ? UI.statusBadgeHTML("warn", "Skipped")
+            : r.error
+              ? UI.statusBadgeHTML("error", "Error")
+              : UI.statusBadgeHTML("closed", isWinner ? "Fastest" : "OK");
           return `
             <tr>
               <td>
                 <div class="prov-friendly">${UI.escapeHTML(friendly)} ${status}</div>
-                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}</div>
+                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}${source}</div>
               </td>
-              <td class="mono">${r.error ? "—" : UI.formatMs(r.latency_ms)}</td>
-              <td class="mono">${UI.formatMs(r.latency_ms)}</td>
-              <td class="mono">${r.error ? "—" : `${toks} (${Math.round(r.tokens_per_sec || 0)}/s)`}</td>
-              <td class="mono">${r.error ? "—" : UI.formatUSD(r.cost || 0, { perRequest: true })}</td>
+              <td class="mono">${r.skipped ? "—" : UI.formatMs(r.latency_ms)}</td>
+              <td class="mono">${r.response ? `${toks} (${r.tokens_per_sec == null ? "—" : `${Math.round(r.tokens_per_sec)}/s`})` : "—"}</td>
+              <td class="mono">${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</td>
             </tr>`;
         })
         .join("");
@@ -996,15 +1097,17 @@
         .map((r, idx) => {
           const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
           const isFastest = winner && winner.provider === r.provider;
-          const body = r.error ? `Error: ${r.error}` : r.response?.Text || "";
+          const body = r.skipped || r.error || r.response?.Text || "—";
+          const badge = r.skipped ? "Skipped" : r.error ? "Error" :
+            `${isFastest ? "Fastest · " : ""}${UI.formatMs(r.latency_ms)}`;
           return `
           <details class="arena-out-card" ${idx < 2 ? "open" : ""}>
             <summary class="arena-out-head">
               <strong>${UI.escapeHTML(friendly)}</strong>
-              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${r.error ? "Err" : isFastest ? "Fastest · " + UI.formatMs(r.latency_ms) : UI.formatMs(r.latency_ms)}</span>
+              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${badge}</span>
             </summary>
             <div class="arena-out-body">${UI.escapeHTML(body)}</div>
-            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${UI.formatUSD(r.cost || 0, { perRequest: true })}</div>
+            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</div>
           </details>`;
         })
         .join("");
@@ -1013,7 +1116,7 @@
       return { data, winner, results };
     } catch (err) {
       els.compareTableBody.innerHTML = `
-        <tr><td colspan="5">
+        <tr><td colspan="4">
           <div class="inline-error-card">
             <strong>Comparison failed</strong>
             <p>${UI.escapeHTML(err.message)}</p>
@@ -1026,6 +1129,7 @@
     } finally {
       els.runArenaBtn.disabled = false;
       await refreshStatus();
+      refreshPublicStats();
     }
   }
 
@@ -1058,10 +1162,15 @@
         .join(" ");
     };
     const maxLat = Math.max(120, ...latencySamples);
+    let hits = 0;
+    const hitRates = cacheHitSamples.map((sample, i) => {
+      hits += sample;
+      return (hits * 100) / (i + 1);
+    });
     els.telemetrySparkline.innerHTML = `
       <line x1="0" y1="${h - pad}" x2="${w}" y2="${h - pad}" stroke="currentColor" stroke-opacity="0.1" stroke-width="1"/>
       <path d="${makePath(latencySamples, maxLat)}" fill="none" stroke="#E85325" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="${makePath(cacheHitSamples, 100)}" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${makePath(hitRates, 100)}" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     `;
   }
 
@@ -1071,6 +1180,8 @@
     if (item) {
       item.classList.remove("is-active", "is-done");
       if (state) item.classList.add(state);
+      if (state === "is-active") item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
     }
     const descEl = document.getElementById(`stepDesc${stepNum}`);
     if (descEl && descText) descEl.textContent = descText;
@@ -1087,8 +1198,11 @@
     for (let i = 1; i <= 4; i++) setDemoStepState(i, "");
   }
 
+  let guidedDemoController;
+
   function dismissGuidedDemo() {
     guidedDemoToken++;
+    guidedDemoController?.abort();
     localStorage.setItem("omniroute_demo_done", "1");
     clearHighlights();
     if (els.firstRunCard) els.firstRunCard.classList.add("hidden");
@@ -1096,11 +1210,24 @@
 
   async function runGuidedDemo(fromHero = false) {
     if (guidedDemoRunning) return;
+    if (!knownProviders.length) await refreshStatus();
+    if (guidedDemoRunning) return;
+    if (!knownProviders.some(isSimulated)) {
+      UI.showToast("No simulated provider is available for the walkthrough.", "warn");
+      return;
+    }
+    if (publicDemoMode && els.apiKeyInput?.value.trim()) {
+      UI.showToast("Clear the API key to run the public demo in your session.", "warn");
+      return;
+    }
     guidedDemoRunning = true;
     const runToken = ++guidedDemoToken;
+    guidedDemoController = new AbortController();
+    const { signal } = guidedDemoController;
     let trippedProv = "";
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const beat = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
+    // Give the highlights and measured outcomes time to register between requests.
+    const beat = (ms) => new Promise((resolve) => setTimeout(resolve, reduced ? Math.min(ms, 60) : ms));
 
     openGuidedDemoCard();
     els.startGuidedDemoBtn.disabled = true;
@@ -1109,7 +1236,7 @@
 
     try {
       if (fromHero) {
-        await beat(320);
+        await beat(300);
         if (runToken !== guidedDemoToken) return;
       }
 
@@ -1117,97 +1244,96 @@
       clearHighlights();
       els.playgroundStudioPane?.classList.add("demo-highlight");
       setDemoStepState(1, "is-active", "Streaming initial question...");
-      await beat(180);
+      await beat(220);
       if (runToken !== guidedDemoToken) return;
 
       const r1 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "refresh",
       });
       if (runToken !== guidedDemoToken) return;
-      if (!r1) throw new Error("Step 1 failed");
-      setDemoStepState(1, "is-done", `${r1.friendly} · ${UI.formatMs(r1.ms)} · ${UI.formatUSD(r1.cost, { perRequest: true })}`);
-      await beat(620);
+      if (!r1 || !r1.prov || r1.prov === "router") throw new Error("The seed request did not report a provider");
+      setDemoStepState(1, "is-done", `${r1.label} · ${r1.friendly} · ${UI.formatMs(r1.ms)}`);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.graphCacheNode?.classList.add("demo-highlight");
-      setDemoStepState(2, "is-active", "Recalling paraphrased query...");
-      await beat(180);
+      setDemoStepState(2, "is-active", "Checking the paraphrase against the cache...");
+      await beat(220);
       if (runToken !== guidedDemoToken) return;
 
       const r2 = await dispatchChat({
         prompt: "Which HTTP code is returned when rate limiting / too many requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "",
       });
       if (runToken !== guidedDemoToken) return;
       if (!r2) throw new Error("Step 2 failed");
-      setDemoStepState(2, "is-done", `cos ${Number(r2.sim || 1).toFixed(2)} · ${UI.formatMs(r2.ms)} · saved ${UI.formatUSD(r2.saved, { perRequest: true })}`);
-      await beat(640);
+      setDemoStepState(2, "is-done", `${r2.outcome} · ${UI.formatMs(r2.ms)} · ${generationCostLabel(r2)}`);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.playgroundGraphPane?.classList.add("demo-highlight");
       setDemoStepState(3, "is-active", `Opening circuit on ${r1.friendly}...`);
       trippedProv = r1.prov;
-      await toggleCircuit(r1.prov, "trip");
+      if (!await toggleCircuit(r1.prov, "trip")) {
+        throw new Error("Could not open the primary circuit.");
+      }
       if (runToken !== guidedDemoToken) return;
-      await beat(560);
+      await beat(500);
       if (runToken !== guidedDemoToken) return;
 
-      setDemoStepState(3, "is-active", "Re-sending query past Open primary...");
+      setDemoStepState(3, "is-active", "Bypassing the cache and routing around the open circuit...");
       const r3 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "bypass",
       });
       if (runToken !== guidedDemoToken) return;
-      if (!r3) {
-        await toggleCircuit(r1.prov, "reset");
-        trippedProv = "";
-        throw new Error("Step 3 failed");
-      }
-      setDemoStepState(3, "is-done", `${r1.friendly} Open → ${r3.friendly} · ${UI.formatMs(r3.ms)}`);
-      await beat(700);
+      if (!r3) throw new Error("Step 3 failed");
+      const relay = r3.failovers > 0 ? `Failover → ${r3.friendly}` : "No failover reported";
+      setDemoStepState(3, "is-done", `${relay} · ${UI.formatMs(r3.ms)}`);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
-      setDemoStepState(3, "is-done", `Recovered ${r1.friendly} · relayed via ${r3.friendly}`);
-      await toggleCircuit(r1.prov, "reset");
+      if (!await toggleCircuit(r1.prov, "reset")) throw new Error("Could not reset the primary circuit.");
       trippedProv = "";
       if (runToken !== guidedDemoToken) return;
-      await beat(260);
+      await beat(300);
       if (runToken !== guidedDemoToken) return;
 
       switchTab("compare");
       clearHighlights();
-      setDemoStepState(4, "is-active", "Racing all active providers...");
-      await beat(220);
+      setDemoStepState(4, "is-active", "Comparing available providers...");
+      await beat(260);
       if (runToken !== guidedDemoToken) return;
 
-      const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.");
+      const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.", { guided: true, signal });
       if (runToken !== guidedDemoToken) return;
-      if (!r4) throw new Error("Step 4 failed");
-      const winName = r4.winner
-        ? (knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider)
-        : "Complete";
+      if (!r4?.winner) throw new Error("No provider completed the comparison.");
+      const winName = knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider;
       setDemoStepState(4, "is-done", `Fastest: ${winName} (${UI.formatMs(r4.winner?.latency_ms)})`);
-      await beat(420);
+      await beat(430);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.demoSummaryGrid.innerHTML = [
-        UI.statCardHTML({ label: "1. Upstream miss", value: UI.formatMs(r1.ms), hint: `${r1.friendly} · ${UI.formatUSD(r1.cost, { perRequest: true })}` }),
-        UI.statCardHTML({ label: "2. L2 semantic hit", value: UI.formatMs(r2.ms), hint: `cos ${Number(r2.sim || 1).toFixed(2)} · $0.00`, tone: "success" }),
-        UI.statCardHTML({ label: "3. Failover relay", value: UI.formatMs(r3.ms), hint: `Backup: ${r3.friendly}` }),
-        UI.statCardHTML({ label: "4. Fastest compare", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
+        UI.statCardHTML({ label: r1.label, value: UI.formatMs(r1.ms), hint: `${r1.friendly} · ${generationCostLabel(r1)}` }),
+        UI.statCardHTML({ label: r2.label, value: UI.formatMs(r2.ms), hint: [r2.score, generationCostLabel(r2)].filter(Boolean).join(" · "), tone: r2.isHit ? "success" : "" }),
+        UI.statCardHTML({ label: "Circuit test", value: UI.formatMs(r3.ms), hint: relay }),
+        UI.statCardHTML({ label: "Fastest provider", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
       ].join("");
       els.demoSummaryWrap.classList.remove("hidden");
-      els.firstRunSub.textContent = "All four steps ran live against your session sandbox.";
+      els.firstRunSub.textContent = "Walkthrough complete. Gateway telemetry comes from the four requests with simulated answers.";
       localStorage.setItem("omniroute_demo_done", "1");
     } catch (err) {
       if (runToken === guidedDemoToken) {
@@ -1218,21 +1344,28 @@
         await toggleCircuit(trippedProv, "reset").catch(() => {});
       }
       clearHighlights();
+      guidedDemoController = null;
       guidedDemoRunning = false;
       els.startGuidedDemoBtn.disabled = false;
-      els.startGuidedDemoBtn.textContent = "Run demo";
+      els.startGuidedDemoBtn.textContent = "Start walkthrough";
     }
   }
 
   if (els.startGuidedDemoBtn) els.startGuidedDemoBtn.addEventListener("click", () => runGuidedDemo(false));
   if (els.skipGuidedDemoBtn) els.skipGuidedDemoBtn.addEventListener("click", dismissGuidedDemo);
-  if (els.tryOwnPromptBtn) {
-    els.tryOwnPromptBtn.addEventListener("click", () => {
-      dismissGuidedDemo();
-      switchTab("playground");
-      els.promptInput?.focus();
-    });
+  function openLivePlayground() {
+    dismissGuidedDemo();
+    switchTab("playground");
+    pickChatModel(keylessModel);
+    if (els.promptInput.value === "What HTTP status code means Too Many Requests?" ||
+        els.promptInput.value === "Which HTTP code is returned when rate limiting / too many requests?") {
+      els.promptInput.value = "";
+      updateCharCounter();
+    }
+    els.promptInput?.focus({ preventScroll: true });
   }
+  els.tryOwnPromptBtn?.addEventListener("click", openLivePlayground);
+  document.getElementById("heroLiveChatBtn")?.addEventListener("click", openLivePlayground);
   if (els.replayDemoBtn) {
     els.replayDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
@@ -1493,7 +1626,7 @@ GET ${v1Base}/models`,
         group: "Demo",
         icon: "⚡",
         label: "Run 30-second interactive demo",
-        sub: "4 live requests: miss, semantic hit, failover, compare",
+        sub: "Fresh answer, paraphrase, circuit test, and comparison",
         hint: "Demo",
         run: () => {
           document.getElementById("console")?.scrollIntoView({ behavior: "smooth" });
@@ -1783,27 +1916,19 @@ GET ${v1Base}/models`,
     const strip = document.getElementById("publicProofStrip");
     try {
       const res = await fetch("/api/stats/public", { cache: "no-store" });
-      if (!res.ok) {
-        if (strip) strip.classList.add("hidden");
-        return;
-      }
+      if (!res.ok) return;
       const d = await res.json();
       if (d && typeof d.github_stars === "number" && d.github_stars > 0) {
         applyGitHubStars(d.github_stars);
       }
-      if (!strip) return;
-      if (!d || !d.requests_served) {
-        strip.classList.add("hidden");
-        return;
-      }
-      document.getElementById("pubReqCount").textContent = UI.formatCount(d.requests_served);
+      if (!strip || !d) return;
+      const hasTraffic = typeof d.requests_served === "number" && d.requests_served > 0;
+      document.getElementById("pubReqCount").textContent = hasTraffic ? UI.formatCount(d.requests_served) : "—";
       document.getElementById("pubCachedMs").textContent =
-        d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
-      document.getElementById("pubFailovers").textContent = UI.formatCount(d.failovers_handled || 0);
+        hasTraffic && d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
+      document.getElementById("pubFailovers").textContent = hasTraffic ? UI.formatCount(d.failovers_handled || 0) : "—";
       strip.classList.remove("hidden");
-    } catch {
-      if (strip) strip.classList.add("hidden");
-    }
+    } catch {}
   }
 
   async function fetchGitHubStars() {
@@ -1833,4 +1958,5 @@ GET ${v1Base}/models`,
   initEventStream();
   refreshStatus();
   setInterval(refreshStatus, 2000);
+  setInterval(refreshPublicStats, 10000);
 })();

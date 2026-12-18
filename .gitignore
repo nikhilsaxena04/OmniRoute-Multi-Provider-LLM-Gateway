@@ -36,6 +36,7 @@ scripts/deck/*.log
 # Local log & compare output files
 *.log
 gateway/compare_logs.jsonl
+omniroute-public-stats.json
 
 # OS metadata
 .DS_Store
@@ -44,9 +45,9 @@ Thumbs.db
 # Go
 vendor/
 
-# Python eval virtualenvs & caches
-eval/__pycache__/
-eval/*.pyc
+# Python bytecode and eval virtualenvs
+__pycache__/
+*.py[cod]
 eval/venv/
 eval/.venv/
 eval/packages/
@@ -78,9 +79,14 @@ scripts/shots/package-lock.json
 dist/
 build/
 
-# Personal Docs
+# Private study notes and drafts
 learning_log.md
 interview*.md
+/docs/private-study/
+/docs/omniroute-handoff.md
+/docs/omniroute-interview.md
+/docs/omniroute-technical.pdf
+/scripts/build_study_deck.py
 
 # Generated deck intermediate artifacts (rebuilt via make deck)
 scripts/deck/assets/

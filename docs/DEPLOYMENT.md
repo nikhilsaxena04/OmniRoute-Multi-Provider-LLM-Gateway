@@ -19,6 +19,17 @@ Live endpoints once built:
 - **Web UI:** `https://<your-service>.onrender.com/ui`
 - **OpenAI Base URL:** `https://<your-service>.onrender.com/v1`
 
+### Carry public counters across a redeploy
+
+The hero reads lifetime requests, successful failovers and average cached latency from `/api/stats/public`. On Render, use the existing Upstash Redis instance through `UPSTASH_REDIS_REST_URL` and the read/write `UPSTASH_REDIS_REST_TOKEN` in the service environment. Every branch uses the same hash key, `omniroute:public_stats`. This works with the response cache configured as `memory`. Render Free services use temporary filesystems, so the local JSON fallback can disappear during a redeploy. [Render free service storage](https://render.com/docs/free#upgrading-to-a-paid-instance)
+
+1. Before changing the deployed branch, confirm the running service has both Upstash settings and its hash contains the existing totals. Record the current public response from `/api/stats/public`. If the live service still uses a local stats file, save its raw snapshot before replacing the instance and import the four counters into the intended Redis hash once. The public endpoint reports an average and does not expose both raw latency fields needed to reconstruct it.
+2. Keep the same Upstash database when deploying the new build. If switching to a separate service, configure the same settings on the destination before it takes over. Use a separate store for a test service if you want to exclude test requests from production totals.
+3. The Render Blueprint defaults `REQUIRE_EXISTING_PUBLIC_STATS=false` so initial or zero-traffic boots never crash-loop. Once your Upstash store is configured and populated with a positive request count, you can set `REQUIRE_EXISTING_PUBLIC_STATS=true` in the Render service's Environment page to fail closed if Upstash becomes unreachable. The Blueprint deliberately leaves secret values out of Git. [Render Blueprint secret settings](https://render.com/docs/blueprint-spec#sync-false)
+4. After rollout, recheck the public stats endpoint. Requests served and failovers handled should be at least their saved predeploy totals. The new process periodically rereads the shared hash while the proof strip is in use, including after the old process's last flush. Average cached latency can change as new requests arrive. Keep the same store when rolling back to the previous build.
+
+The read/write Upstash token must allow Redis `EVAL`. Each batch atomically updates the four existing counters and leaves a one-day retry marker. If the server applied a batch but its reply was lost, resending the same batch within that window leaves the totals intact. [Upstash Lua support](https://upstash.com/blog/lua-scripting-on-upstash-redis-atomic-operations-over-http)
+
 ---
 
 ## Option 2: Fly.io (`fly.toml`)

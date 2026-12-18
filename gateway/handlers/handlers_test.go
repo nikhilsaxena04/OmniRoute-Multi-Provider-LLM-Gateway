@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nikhilsaxena04/omni-router/cache"
@@ -53,8 +55,19 @@ func buildTestChatHandler() (*ChatHandler, *router.Router, *cache.Engine) {
 	return h, rtr, cacheEng
 }
 
+func waitForCacheEntries(t *testing.T, engine *cache.Engine, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for engine.Stats().Entries < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d async cache writes, got %d", want, engine.Stats().Entries)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestChatHandler_OpenAIContract_SemanticCache_And_StreamReplay(t *testing.T) {
-	h, rtr, _ := buildTestChatHandler()
+	h, rtr, engine := buildTestChatHandler()
 
 	// 1. Standard OpenAI non-streaming call (MISS)
 	body1 := `{"model":"auto","messages":[{"role":"user","content":"What HTTP status code means Too Many Requests?"}]}`
@@ -78,8 +91,7 @@ func TestChatHandler_OpenAIContract_SemanticCache_And_StreamReplay(t *testing.T)
 		t.Fatalf("expected OpenAI object=chat.completion, got %v", parsed["object"])
 	}
 
-	// Wait briefly for async cache commit
-	time.Sleep(25 * time.Millisecond)
+	waitForCacheEntries(t, engine, 1)
 
 	// 2. Paraphrased streaming call -> should hit L2 SEMANTIC_HIT and stream valid SSE chunks!
 	body2 := `{"model":"auto","stream":true,"messages":[{"role":"user","content":"Which HTTP code is returned for rate limiting / too many requests?"}]}`
@@ -114,5 +126,64 @@ func TestChatHandler_OpenAIContract_SemanticCache_And_StreamReplay(t *testing.T)
 	}
 	if got := rec3.Header().Get("X-OmniRoute-Provider"); got != "flash_lite_v2" {
 		t.Fatalf("expected failover to flash_lite_v2, got %q", got)
+	}
+}
+
+// Use the demo adapter for names and metadata but control when each stream ends.
+type testStream struct {
+	provider.Provider
+	chunks []provider.Chunk
+	err    error
+}
+
+func (s testStream) Stream(_ context.Context, _ provider.ChatRequest, out chan<- provider.Chunk) error {
+	for _, chunk := range s.chunks {
+		out <- chunk
+	}
+	return s.err
+}
+
+func TestStreamReplayOnlyAfterSuccess(t *testing.T) {
+	for _, name := range []string{"failover", "length", "interrupted"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h, _, engine := buildTestChatHandler()
+				first := testStream{Provider: provider.NewDemoProvider(&config.ProviderConfig{Model: "one"}, "a"),
+					chunks: []provider.Chunk{{InputTokens: 900, OutputTokens: 700}}, err: &provider.UpstreamError{StatusCode: 429}}
+				switch name {
+				case "length":
+					first.chunks = append(first.chunks, provider.Chunk{Text: "partial", FinishReason: "length"})
+					first.err = nil
+				case "interrupted":
+					first.chunks = append(first.chunks, provider.Chunk{Text: "partial"})
+				}
+				backup := testStream{Provider: provider.NewDemoProvider(&config.ProviderConfig{Model: "two"}, "b"),
+					chunks: []provider.Chunk{{InputTokens: 4}, {Text: "winner", OutputTokens: 2, FinishReason: "stop"}}}
+				h.Router = router.NewRouter(&config.RoutingConfig{Priorities: []string{"a", "b"}}, nil, []provider.Provider{first, backup})
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"prompt":"hello","stream":true}`))
+				h.ServeHTTP(rec, req)
+				synctest.Wait()
+				body := rec.Body.String()
+				if strings.Count(body, "data: [DONE]") != 1 {
+					t.Fatalf("unexpected stream termination: %s", body)
+				}
+				hit := engine.Lookup(t.Context(), "", provider.ChatRequest{Prompt: "hello"}, "", 0)
+				if name == "failover" {
+					if hit.Entry == nil || hit.Entry.ResponseText != "winner" || hit.Entry.InputTokens != 4 || hit.Entry.OutputTokens != 2 ||
+						!strings.Contains(body, `"prompt_tokens":4`) || !strings.Contains(body, `"failover_count":1`) {
+						t.Fatalf("bad winner: %+v, stream %s", hit.Entry, body)
+					}
+					return
+				}
+				if hit.Entry != nil || strings.Contains(body, "winner") || !strings.Contains(body, "partial") {
+					t.Fatalf("incomplete answer replayed or mixed: %+v, stream %s", hit.Entry, body)
+				}
+				if name == "length" && !strings.Contains(body, `"finish_reason":"length"`) ||
+					name == "interrupted" && strings.Count(body, `"type":"stream_error"`) != 1 {
+					t.Fatalf("incorrect terminal event: %s", body)
+				}
+			})
+		})
 	}
 }

@@ -14,19 +14,26 @@ import (
 )
 
 type ProviderConfig struct {
-	BaseURL            string  `yaml:"base_url" json:"base_url"`
-	Model              string  `yaml:"model" json:"model"`
-	APIKeyEnv          string  `yaml:"api_key_env" json:"api_key_env,omitempty"`
-	AltAPIKeyEnv       string  `yaml:"alt_api_key_env" json:"alt_api_key_env,omitempty"`
-	Type               string  `yaml:"type" json:"type"` // "openai", "claude", "gemini", "deepseek", "demo"
-	AuthRequired       *bool   `yaml:"auth_required" json:"auth_required,omitempty"`
-	Enabled            *bool   `yaml:"enabled" json:"enabled,omitempty"`
-	Description        string  `yaml:"description" json:"description,omitempty"`
-	Tier               string  `yaml:"tier" json:"tier,omitempty"` // "zero-login", "free-tier", "cloud", "local", "benchmark"
-	SimulatedLatencyMs int     `yaml:"simulated_latency_ms" json:"simulated_latency_ms,omitempty"`
-	RateLimitRPM       float64 `yaml:"rate_limit_rpm" json:"rate_limit_rpm,omitempty"`
-	TimeoutSeconds     int     `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"`
-	APIKey             string  `yaml:"-" json:"-"`
+	BaseURL                  string  `yaml:"base_url" json:"base_url"`
+	Model                    string  `yaml:"model" json:"model"`
+	APIKeyEnv                string  `yaml:"api_key_env" json:"api_key_env,omitempty"`
+	AltAPIKeyEnv             string  `yaml:"alt_api_key_env" json:"alt_api_key_env,omitempty"`
+	Type                     string  `yaml:"type" json:"type"` // "openai", "claude", "gemini", "deepseek", "demo"
+	AuthRequired             *bool   `yaml:"auth_required" json:"auth_required,omitempty"`
+	Enabled                  *bool   `yaml:"enabled" json:"enabled,omitempty"`
+	Description              string  `yaml:"description" json:"description,omitempty"`
+	Tier                     string  `yaml:"tier" json:"tier,omitempty"` // "zero-login", "free-tier", "cloud", "local", "benchmark"
+	SimulatedLatencyMs       int     `yaml:"simulated_latency_ms" json:"simulated_latency_ms,omitempty"`
+	RateLimitRPM             float64 `yaml:"rate_limit_rpm" json:"rate_limit_rpm,omitempty"`
+	ReasoningEffort          string  `yaml:"reasoning_effort" json:"reasoning_effort,omitempty"`
+	InitialResponseTimeoutMs int     `yaml:"initial_response_timeout_ms" json:"initial_response_timeout_ms,omitempty"`
+	TimeoutSeconds           int     `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"`
+	APIKey                   string  `yaml:"-" json:"-"`
+}
+
+// IsSimulated reports whether the provider runs locally with built-in responses.
+func (p *ProviderConfig) IsSimulated() bool {
+	return p != nil && (p.Type == "demo" || p.Type == "sandbox")
 }
 
 func (p *ProviderConfig) IsEnabled() bool {

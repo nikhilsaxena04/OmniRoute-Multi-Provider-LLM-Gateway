@@ -3,8 +3,10 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,25 @@ import (
 )
 
 func TestDemoMode_TwoSessionsIsolatedAndProtected(t *testing.T) {
+	testDemoSessions(t, config.DefaultCacheConfig())
+}
+
+func TestDemoMode_RedisSessionIsolation(t *testing.T) {
+	addr := os.Getenv("OMNIROUTE_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("set OMNIROUTE_TEST_REDIS_ADDR to a disposable Redis instance")
+	}
+	cfg := config.DefaultCacheConfig()
+	cfg.Backend = "redis"
+	cfg.DefaultTTL = "1m"
+	cfg.Redis.Addr = addr
+	cfg.Redis.Password = os.Getenv("OMNIROUTE_TEST_REDIS_PASSWORD")
+	cfg.Redis.KeyPrefix = fmt.Sprintf("omniroute:test:%d:", time.Now().UnixNano())
+	testDemoSessions(t, cfg)
+}
+
+func testDemoSessions(t *testing.T, cacheCfg config.CacheConfig) {
+	t.Helper()
 	p1 := provider.NewDemoProvider(&config.ProviderConfig{
 		Model:              "omni-demo-fast",
 		Type:               "demo",
@@ -42,7 +63,6 @@ func TestDemoMode_TwoSessionsIsolatedAndProtected(t *testing.T) {
 		Priorities: []string{"velocity_wafer_8b", "flash_lite_v2"},
 	}, pricing, []provider.Provider{p1, p2})
 
-	cacheCfg := config.DefaultCacheConfig()
 	cacheCfg.Embedding.Provider = "local"
 	cacheCfg.SimilarityThreshold = 0.78
 	cacheEng := cache.NewEngine(cacheCfg)
@@ -124,7 +144,22 @@ func TestDemoMode_TwoSessionsIsolatedAndProtected(t *testing.T) {
 		t.Fatalf("expected session B cache MISS isolated from A, got %s", chatBRec.Header().Get("X-OmniRoute-Cache"))
 	}
 
-	time.Sleep(30 * time.Millisecond)
+	waitForCacheEntries(t, cacheEng, 2)
+	// Inspect the cache directly so a miss cannot repopulate either session.
+	checkReuse := func(cookie *http.Cookie, exact, semantic cache.LookupOutcome) {
+		t.Helper()
+		for prompt, want := range map[string]cache.LookupOutcome{
+			"What HTTP status code means Too Many Requests?":                     exact,
+			"Which HTTP code is returned for rate limiting / too many requests?": semantic,
+		} {
+			prepared := cacheEng.Prepare("", cookie.Value, demoCacheStrategyPrefix, provider.ChatRequest{Model: "auto", Prompt: prompt}, "")
+			if got := cacheEng.LookupPrepared(t.Context(), prepared, 0).Outcome; got != want {
+				t.Fatalf("lookup %q got %s, want %s", prompt, got, want)
+			}
+		}
+	}
+	checkReuse(cookieA, cache.OutcomeExactHit, cache.OutcomeSemanticHit)
+	checkReuse(cookieB, cache.OutcomeExactHit, cache.OutcomeSemanticHit)
 
 	// Session A purges its cache -> Session B still gets EXACT_HIT!
 	delReq := httptest.NewRequest(http.MethodDelete, "/v1/cache", nil)
@@ -134,6 +169,16 @@ func TestDemoMode_TwoSessionsIsolatedAndProtected(t *testing.T) {
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("cache delete failed: %d", delRec.Code)
 	}
+
+	var purge struct {
+		Entries int  `json:"entries_purged"`
+		Scoped  bool `json:"session_scoped"`
+	}
+	if err := json.Unmarshal(delRec.Body.Bytes(), &purge); err != nil || !purge.Scoped || purge.Entries != 1 {
+		t.Fatalf("unexpected purge receipt: %s", delRec.Body)
+	}
+	checkReuse(cookieA, cache.OutcomeMiss, cache.OutcomeMiss)
+	checkReuse(cookieB, cache.OutcomeExactHit, cache.OutcomeSemanticHit)
 
 	chatB2Req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewBufferString(`{"model":"auto","messages":[{"role":"user","content":"What HTTP status code means Too Many Requests?"}]}`))
 	chatB2Req.AddCookie(cookieB)

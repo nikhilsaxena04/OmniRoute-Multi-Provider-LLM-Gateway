@@ -155,7 +155,7 @@ func (r *RedisStore) GetExact(ctx context.Context, key string) (*Entry, bool, er
 	return &ent, true, nil
 }
 
-func (r *RedisStore) SearchSemantic(ctx context.Context, partition string, queryVec []float32, threshold float64) (*SearchMatch, error) {
+func (r *RedisStore) SearchSemantic(ctx context.Context, partition string, query SemanticQuery, threshold float64) (*SearchMatch, error) {
 	conn, br, err := r.dial(ctx)
 	if err != nil {
 		return nil, err
@@ -200,10 +200,10 @@ func (r *RedisStore) SearchSemantic(ctx context.Context, partition string, query
 		if err := json.Unmarshal([]byte(raw), &ent); err != nil {
 			continue
 		}
-		if now.After(ent.ExpiresAt) || len(ent.Vector) != len(queryVec) {
+		if now.After(ent.ExpiresAt) || !query.accepts(&ent, partition) {
 			continue
 		}
-		score := CosineSimilarityNormalized(queryVec, ent.Vector)
+		score := CosineSimilarityNormalized(query.Vector, ent.Vector)
 		if score > bestScore {
 			bestScore = score
 			cp := ent
@@ -217,8 +217,29 @@ func (r *RedisStore) SearchSemantic(ctx context.Context, partition string, query
 	return &SearchMatch{Entry: best, Similarity: bestScore}, nil
 }
 
+// Publish the value last, with its partition membership in place. A short-lived
+// entry must never shorten the lifetime of an index shared with older entries.
+// Return 1 for inserts and 0 for overwrites.
+const redisPut = `
+local existed = redis.call("EXISTS", KEYS[1])
+redis.call("SADD", KEYS[2], ARGV[1])
+if redis.call("PTTL", KEYS[2]) < tonumber(ARGV[3]) then
+  redis.call("PEXPIRE", KEYS[2], ARGV[3])
+end
+redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3])
+return 1 - existed
+`
+
+// Delete each batch together with its index members. A concurrent writer can
+// publish before or after this batch without leaving an unindexed response.
+const redisClearMembers = `
+local removed = redis.call("DEL", unpack(KEYS, 2))
+redis.call("SREM", KEYS[1], unpack(ARGV))
+return removed
+`
+
 func (r *RedisStore) Put(ctx context.Context, entry *Entry) error {
-	if entry == nil {
+	if entry == nil || entry.Key == "" || time.Until(entry.ExpiresAt) < time.Millisecond {
 		return nil
 	}
 	cp := *entry
@@ -229,53 +250,137 @@ func (r *RedisStore) Put(ctx context.Context, entry *Entry) error {
 	if err != nil {
 		return err
 	}
-	ttlMs := time.Until(cp.ExpiresAt).Milliseconds()
-	if ttlMs <= 0 {
-		ttlMs = 3600_000
-	}
-
 	conn, br, err := r.dial(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-
-	if _, err := r.exec(conn, br, "SET", r.entryKey(cp.Key), string(data), "PX", strconv.FormatInt(ttlMs, 10)); err != nil {
+	ttlMs := time.Until(cp.ExpiresAt).Milliseconds()
+	if ttlMs <= 0 {
+		return nil
+	}
+	inserted, err := r.exec(conn, br, "EVAL", redisPut, "2", r.entryKey(cp.Key), r.partKey(cp.Partition),
+		cp.Key, string(data), strconv.FormatInt(ttlMs, 10))
+	if err != nil {
 		return err
 	}
-	_, _ = r.exec(conn, br, "SADD", r.partKey(cp.Partition), cp.Key)
-	_, _ = r.exec(conn, br, "PEXPIRE", r.partKey(cp.Partition), strconv.FormatInt(ttlMs, 10))
-	r.count.Add(1)
+	if inserted == int64(1) {
+		r.count.Add(1)
+	}
 	return nil
 }
 
-func (r *RedisStore) Clear(ctx context.Context, _ string) (int, error) {
+func (r *RedisStore) Clear(ctx context.Context, partition string) (int, error) {
 	conn, br, err := r.dial(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer conn.Close()
+	removed, err := r.clear(ctx, partition, func(args ...string) (any, error) {
+		return r.exec(conn, br, args...)
+	})
+	// Count is a local estimate. Other replicas can create or remove entries.
+	for previous := r.count.Load(); !r.count.CompareAndSwap(previous, max(0, previous-int64(removed))); previous = r.count.Load() {
+	}
+	return removed, err
+}
 
-	keysRaw, err := r.exec(conn, br, "KEYS", r.cfg.KeyPrefix+"*")
-	if err != nil || keysRaw == nil {
-		return 0, err
+const redisBatchSize = 128
+
+func (r *RedisStore) clear(ctx context.Context, partition string, exec func(...string) (any, error)) (int, error) {
+	removed := 0
+	cursor := "0"
+	count := strconv.Itoa(redisBatchSize)
+	var pattern string
+	if partition == "" {
+		// Escape Redis glob syntax in the configured literal prefix.
+		prefix := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`).Replace(r.cfg.KeyPrefix)
+		pattern = prefix + "*"
 	}
-	keys, _ := keysRaw.([]any)
-	if len(keys) == 0 {
-		return 0, nil
-	}
-	args := []string{"DEL"}
-	for _, k := range keys {
-		if ks, ok := k.(string); ok {
-			args = append(args, ks)
+	for {
+		if err := ctx.Err(); err != nil {
+			return removed, err
+		}
+		var page any
+		var err error
+		if partition == "" {
+			page, err = exec("SCAN", cursor, "MATCH", pattern, "COUNT", count)
+		} else {
+			page, err = exec("SSCAN", r.partKey(partition), cursor, "COUNT", count)
+		}
+		if err != nil {
+			return removed, err
+		}
+		parts, ok := page.([]any)
+		if !ok || len(parts) != 2 {
+			return removed, fmt.Errorf("unexpected Redis scan response")
+		}
+		cursor, ok = parts[0].(string)
+		if !ok {
+			return removed, fmt.Errorf("unexpected Redis scan cursor")
+		}
+		members, ok := parts[1].([]any)
+		if !ok {
+			return removed, fmt.Errorf("unexpected Redis scan members")
+		}
+		// COUNT is only a hint. A compact set can arrive in a single page.
+		for start := 0; start < len(members); start += redisBatchSize {
+			if err := ctx.Err(); err != nil {
+				return removed, err
+			}
+			batch := members[start:min(start+redisBatchSize, len(members))]
+			n, err := r.deleteBatch(partition, batch, exec)
+			removed += n
+			if err != nil {
+				return removed, err
+			}
+		}
+		if cursor == "0" {
+			return removed, nil
 		}
 	}
-	delCount, err := r.exec(conn, br, args...)
-	r.count.Store(0)
-	if n, ok := delCount.(int64); ok {
-		return int(n), err
+}
+
+func (r *RedisStore) deleteBatch(partition string, batch []any, exec func(...string) (any, error)) (int, error) {
+	entries := []string{"DEL"}
+	indexes := []string{"DEL"}
+	var members []string
+	if partition != "" {
+		entries = []string{"EVAL", redisClearMembers, strconv.Itoa(len(batch) + 1), r.partKey(partition)}
 	}
-	return len(keys), err
+	for _, value := range batch {
+		key, ok := value.(string)
+		if !ok {
+			return 0, fmt.Errorf("unexpected Redis scan member")
+		}
+		switch {
+		case partition != "":
+			entries = append(entries, r.entryKey(key))
+			members = append(members, key)
+		case strings.HasPrefix(key, r.entryKey("")):
+			entries = append(entries, key)
+		case strings.HasPrefix(key, r.partKey("")):
+			indexes = append(indexes, key)
+		}
+	}
+	var removed int64
+	if len(entries) > 1 {
+		deleted, err := exec(append(entries, members...)...)
+		if err != nil {
+			return 0, err
+		}
+		var ok bool
+		removed, ok = deleted.(int64)
+		if !ok {
+			return 0, fmt.Errorf("unexpected Redis delete response")
+		}
+	}
+	if len(indexes) > 1 {
+		if _, err := exec(indexes...); err != nil {
+			return int(removed), err
+		}
+	}
+	return int(removed), nil
 }
 
 func (r *RedisStore) Count() int {

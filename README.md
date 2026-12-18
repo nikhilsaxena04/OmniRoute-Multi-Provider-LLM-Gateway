@@ -67,12 +67,12 @@ cd OmniRoute-Multi-Provider-LLM-Gateway
 make demo   # or `make run` for non-sandboxed local mode
 ```
 
-Open `http://localhost:8787/#console` and click **Run demo** to watch 4 real requests run end to end:
+Open `http://localhost:8787/` and choose **Try live models**. This sends a fresh prompt to anonymous live providers in order: Kilo Gateway, AI Horde, and Pollinations Classic. Queue time and availability vary. If all fail, Playground displays the upstream errors. **Simulated walkthrough** demonstrates the gateway with scripted answers. Costs are estimates. [Branch walkthrough](docs/implementation/live-demo.md)
 
-1. **Upstream miss** — sends a prompt and logs real latency and token cost.
-2. **L2 semantic hit** — sends a paraphrase and intercepts via cosine similarity at $0.
-3. **Failover relay** — trips the primary provider inside your session and reroutes cleanly.
-4. **Concurrent compare** — races all active providers via `/v1/compare`, sorted fastest first.
+1. **Refresh** skips the cache read and saves the simulated answer before the walkthrough moves to the paraphrase.
+2. **Paraphrase** shows whether the new wording matched. With the local embedder the example scores 0.908, enough for a hit at 0.78 after the write finishes. Raise the slider to 0.98 to see a miss in a new session.
+3. **Circuit test** trips the first provider for your demo session, bypasses the cache and reports whether failover occurred. The demo then resets the circuit.
+4. **Compare** calls the selected providers concurrently and identifies the fastest successful response.
 
 ### Add providers (optional)
 
@@ -127,18 +127,19 @@ Response headers (`X-OmniRoute-Provider`, `X-OmniRoute-Model`, `X-OmniRoute-Cach
 
 ## Two-Tier Semantic Cache
 
-Configured in [`cache.yaml`](gateway/config/cache.yaml).
+Configured in [`cache.yaml`](gateway/config/cache.yaml). See the [cache walkthrough](scripts/cache_walkthrough.go) for a reproducible example.
 
 | Tier | How it matches | Typical latency |
 |---|---|---|
-| **L1 exact** | SHA-256 of partition + canonical messages | < 1 ms |
-| **L2 semantic** | Cosine similarity of L2-normalized embeddings ≥ threshold | ~1 to 3 ms (in memory) |
+| **L1 exact** | SHA-256 of a versioned request scope and the ordered messages | < 1 ms |
+| **L2 semantic** | Safety policy (question class, units/aspects, embedder) + cosine similarity ≥ threshold | ~1 to 3 ms (in memory) |
 
 - **Embedders:** built-in local 384-dim embedder (no cost, no key), or OpenAI, Gemini, or Ollama embeddings.
-- **Storage:** in-memory by default; optional Redis for shared or persistent caching.
-- **Isolation:** entries partition by `sha256(tenant | model | system prompt)` so tenants and prompts never leak across callers.
-- **Fail-open:** cache lookups run under a short timeout and their own circuit breaker; if Redis or a remote embedder degrades, traffic flows straight upstream.
-- **Streaming:** cached answers replay as standard `chat.completion.chunk` SSE events.
+- **Storage.** Memory is the default. Optional shared Redis requires Lua `EVAL` for writes and scoped clears. Use a standalone Redis instance with a dedicated key prefix. [Redis verification and limits](docs/implementation/runtime.md#r1).
+- **Cache scope.** Entries are scoped by tenant, browser session when applicable, requested model alias, system/developer instructions, routing override and generation settings. Exact lookup preserves message case and whitespace. Tenant labels group cache entries and should be backed by authenticated identities when serving independent accounts.
+- **Semantic reuse.** Single-turn informational user messages pass through [semantic policy checks](gateway/cache/semantic_policy.go) (question structure, units/aspects, and exclusions for negation, conversions, numbers, code, and contextual pronouns) before cosine ranking. System instructions, multi-turn history, and excluded prompts use L1 exact lookup only.
+- **Lookup errors.** A cache read error sends the request upstream. The lookup has a time budget and a separate breaker for embedding failures.
+- **Streaming.** Cached answers replay as `chat.completion.chunk` SSE events. Retryable failures can switch providers until the first text arrives. Interrupted or explicitly truncated answers are excluded from replay.
 
 **Per-request headers**
 

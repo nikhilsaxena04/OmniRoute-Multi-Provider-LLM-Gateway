@@ -3,7 +3,7 @@
 strategy: "priority"
 
 # Ordered failover chain. Unconfigured providers are automatically skipped at boot.
-# When cloud keys are present they lead; with zero keys, pollinations_live + benchmark twins lead!
+# Configured cloud providers lead API traffic. Public live requests use eligible keyless providers.
 priorities:
   - "gemini_2_5_flash"
   - "groq_llama_70b"
@@ -14,6 +14,8 @@ priorities:
   - "openai_gpt_4o_mini"
   - "deepseek_v3"
   - "ollama_local"
+  - "kilo_live"
+  - "aihorde_live"
   - "pollinations_live"
   - "velocity_wafer_8b"
   - "flash_lite_v2"

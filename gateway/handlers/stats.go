@@ -19,19 +19,21 @@ import (
 )
 
 var friendlyProviderNames = map[string]string{
-	"pollinations_live":       "Pollinations Live",
-	"velocity_wafer_8b":       "Demo Fast",
-	"flash_lite_v2":           "Demo Balanced",
-	"frontier_reasoner":       "Demo Reasoner",
-	"gemini_2_5_flash":        "Gemini 2.5 Flash",
-	"groq_llama_70b":          "Groq Llama 3.3 70B",
-	"cerebras_llama_8b":       "Cerebras Llama 3.1 8B",
-	"openrouter_free_router":  "OpenRouter Free",
+	"kilo_live":                 "Kilo Gateway Live",
+	"aihorde_live":              "AI Horde Live",
+	"pollinations_live":         "Pollinations Live",
+	"velocity_wafer_8b":         "Demo Fast",
+	"flash_lite_v2":             "Demo Balanced",
+	"frontier_reasoner":         "Demo Reasoner",
+	"gemini_2_5_flash":          "Gemini 2.5 Flash",
+	"groq_llama_70b":            "Groq Llama 3.3 70B",
+	"cerebras_llama_8b":         "Cerebras Llama 3.1 8B",
+	"openrouter_free_router":    "OpenRouter Free",
 	"openrouter_llama_70b_free": "OpenRouter Llama 70B",
-	"claude_3_5_haiku":        "Claude 3.5 Haiku",
-	"openai_gpt_4o_mini":      "OpenAI GPT-4o mini",
-	"deepseek_v3":             "DeepSeek V3",
-	"ollama_local":            "Ollama Local",
+	"claude_3_5_haiku":          "Claude 3.5 Haiku",
+	"openai_gpt_4o_mini":        "OpenAI GPT-4o mini",
+	"deepseek_v3":               "DeepSeek V3",
+	"ollama_local":              "Ollama Local",
 }
 
 // FriendlyProviderName returns a human-readable title for a configured provider slug.
@@ -224,18 +226,12 @@ func (h *PublicStatsHandler) refreshGitHubStars(timeout time.Duration) int {
 func (h *PublicStatsHandler) cachedGitHubStars() int {
 	h.ghMu.Lock()
 	stars := h.ghStars
-	firstBoot := h.ghChecked.IsZero()
 	ttl := 5 * time.Minute
 	if stars == 0 {
 		ttl = 15 * time.Second
 	}
-	stale := firstBoot || time.Since(h.ghChecked) > ttl
+	stale := time.Since(h.ghChecked) > ttl
 	fetching := h.ghFetching
-	if firstBoot && !fetching {
-		h.ghFetching = true
-		h.ghMu.Unlock()
-		return h.refreshGitHubStars(4 * time.Second)
-	}
 	if stale && !fetching {
 		h.ghFetching = true
 		go h.refreshGitHubStars(4 * time.Second)
@@ -251,6 +247,7 @@ func (h *PublicStatsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var pub demo.PublicStats
 	if h.Demo != nil {
+		h.Demo.RefreshPublicStats()
 		pub = h.Demo.PublicStats()
 	}
 	resp := map[string]any{
@@ -321,4 +318,3 @@ func (h *EventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-

@@ -17,6 +17,12 @@ services:
         value: "true"
       - key: CACHE_BACKEND
         value: "memory"
+      - key: REQUIRE_EXISTING_PUBLIC_STATS
+        value: "false"
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
       - key: GATEWAY_API_KEY
         generateValue: true
 

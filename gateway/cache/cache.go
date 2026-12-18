@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -48,10 +50,11 @@ type Stats struct {
 
 // Engine coordinates L1 exact-match hashing and L2 partition-isolated semantic cosine lookup.
 type Engine struct {
-	cfg      config.CacheConfig
-	store    Store
-	embedder Embedder
-	breaker  *resilience.CircuitBreaker
+	cfg             config.CacheConfig
+	store           Store
+	embedder        Embedder
+	embedderVersion string
+	breaker         *resilience.CircuitBreaker
 
 	exactHits      atomic.Int64
 	semanticHits   atomic.Int64
@@ -76,10 +79,11 @@ func NewEngine(cfg config.CacheConfig) *Engine {
 	)
 
 	return &Engine{
-		cfg:      cfg,
-		store:    store,
-		embedder: embedder,
-		breaker:  resilience.NewCircuitBreaker(4, 30*time.Second, 15*time.Second),
+		cfg:             cfg,
+		store:           store,
+		embedder:        embedder,
+		embedderVersion: sha256Hex(fmt.Sprintf("%q/%q/%d", embedder.Name(), cfg.Embedding.BaseURL, embedder.Dimensions()) + "/features-v1"),
+		breaker:         resilience.NewCircuitBreaker(4, 30*time.Second, 15*time.Second),
 	}
 }
 
@@ -88,73 +92,108 @@ func sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func canonicalizeText(s string) string {
-	fields := strings.Fields(strings.ToLower(strings.TrimSpace(s)))
-	return strings.Join(fields, " ")
+type scopedInstruction struct {
+	Position int
+	Message  provider.Message
 }
 
-// BuildPartition isolates cache entries across tenants, requested model scopes, and system prompts.
-func BuildPartition(tenantID, requestedModel, systemPrompt string) string {
-	tenant := strings.TrimSpace(tenantID)
-	if tenant == "" {
-		tenant = "public"
-	}
-	modelScope := strings.ToLower(strings.TrimSpace(requestedModel))
-	if modelScope == "" || modelScope == "default" || modelScope == "omniroute" {
-		modelScope = "auto"
-	}
-	sysCanonical := canonicalizeText(systemPrompt)
-	return sha256Hex(tenant + "|" + modelScope + "|" + sysCanonical)[:24]
+// PreparedRequest holds the cache identity and eligibility for both lookup and storage.
+type PreparedRequest struct {
+	partition string
+	key       string
+	prompt    string
+	class     string
+	exact     bool
+	semantic  bool
+	refresh   bool
 }
 
-// BuildExactKey hashes the partition together with every conversation turn in order.
-func BuildExactKey(partition string, messages []provider.Message) string {
-	var sb strings.Builder
-	sb.WriteString(partition)
-	for _, m := range messages {
-		sb.WriteString("|")
-		sb.WriteString(m.Role)
-		sb.WriteString(":")
-		sb.WriteString(canonicalizeText(m.Content))
+func (p PreparedRequest) Partition() string { return p.partition }
+
+func canonicalModelScope(model string) string {
+	switch m := strings.ToLower(strings.TrimSpace(model)); m {
+	case "", "default", "omniroute", "omniroute/auto":
+		return "auto"
+	case "omniroute/fastest":
+		return "fastest"
+	case "omniroute/cheapest":
+		return "cheapest"
+	default:
+		return m
 	}
-	return sha256Hex(sb.String())[:32]
 }
 
-func (e *Engine) isEligible(req provider.ChatRequest, cacheDirective string) bool {
-	if e == nil || !e.cfg.Enabled {
-		return false
+func (e *Engine) Prepare(tenant, demoSession, strategy string, req provider.ChatRequest, directive string) PreparedRequest {
+	directive = strings.ToLower(strings.TrimSpace(directive))
+	if e == nil || !e.cfg.Enabled || (!e.cfg.ExactEnabled && !e.cfg.SemanticEnabled) ||
+		directive == "bypass" || directive == "no-cache" ||
+		directive == "off" || directive == "false" ||
+		(req.Temperature != nil && e.cfg.MaxTemperature > 0 && *req.Temperature > e.cfg.MaxTemperature) {
+		return PreparedRequest{}
 	}
-	dir := strings.ToLower(strings.TrimSpace(cacheDirective))
-	if dir == "bypass" || dir == "no-cache" || dir == "off" || dir == "false" {
-		return false
+	messages := req.NormalizedMessages()
+	prompt := req.LastUserPrompt()
+	if strings.TrimSpace(prompt) == "" || len(messages) == 0 {
+		return PreparedRequest{}
 	}
-	if req.Temperature != nil && e.cfg.MaxTemperature > 0 && *req.Temperature > e.cfg.MaxTemperature {
-		return false
+	var instructions []scopedInstruction
+	for i, m := range messages {
+		if m.Role == "system" || m.Role == "developer" {
+			instructions = append(instructions, scopedInstruction{i, m})
+		}
 	}
-	msgs := req.NormalizedMessages()
-	return len(msgs) > 0
+	class := ""
+	if e.cfg.SemanticEnabled {
+		class = semanticClass(messages)
+	}
+
+	scope, err := json.Marshal(struct {
+		Version                                int
+		Tenant, Session, Model, Strategy, User string
+		Instructions                           []scopedInstruction
+		Temperature, TopP                      *float64
+		MaxTokens                              *int
+		Stop                                   []string
+	}{
+		Version:      2,
+		Tenant:       strings.TrimSpace(tenant),
+		Session:      demoSession,
+		Model:        canonicalModelScope(req.Model),
+		Strategy:     strings.ToLower(strings.TrimSpace(strategy)),
+		User:         req.User,
+		Instructions: instructions,
+		Temperature:  req.Temperature,
+		TopP:         req.TopP,
+		MaxTokens:    req.MaxTokens,
+		Stop:         req.Stop,
+	})
+	if err != nil {
+		return PreparedRequest{}
+	}
+	partition := "v2-" + sha256Hex(string(scope))
+	conversation, _ := json.Marshal(messages) // Message contains only strings.
+	return PreparedRequest{
+		partition: partition,
+		key:       sha256Hex(partition + string(conversation)),
+		prompt:    prompt,
+		class:     class,
+		exact:     e.cfg.ExactEnabled,
+		semantic:  class != "",
+		refresh:   directive == "refresh",
+	}
 }
 
-// Lookup executes L1 Exact -> L2 Semantic lookup with fail-open timeout protection.
 func (e *Engine) Lookup(ctx context.Context, tenantID string, req provider.ChatRequest, cacheDirective string, thresholdOverride float64) LookupResult {
+	return e.LookupPrepared(ctx, e.Prepare(tenantID, "", "", req, cacheDirective), thresholdOverride)
+}
+
+func (e *Engine) LookupPrepared(ctx context.Context, prepared PreparedRequest, thresholdOverride float64) LookupResult {
 	start := time.Now()
-	dir := strings.ToLower(strings.TrimSpace(cacheDirective))
-
-	if dir == "refresh" {
+	if prepared.refresh || (!prepared.exact && !prepared.semantic) {
 		e.bypasses.Add(1)
 		metrics.CacheRequestsTotal.WithLabelValues("exact", "bypass").Inc()
 		return LookupResult{Outcome: OutcomeBypass, Latency: time.Since(start)}
 	}
-
-	if !e.isEligible(req, cacheDirective) {
-		e.bypasses.Add(1)
-		metrics.CacheRequestsTotal.WithLabelValues("exact", "bypass").Inc()
-		return LookupResult{Outcome: OutcomeBypass, Latency: time.Since(start)}
-	}
-
-	msgs := req.NormalizedMessages()
-	partition := BuildPartition(tenantID, req.Model, req.SystemPrompt())
-	exactKey := BuildExactKey(partition, msgs)
 
 	timeout := time.Duration(e.cfg.LookupTimeoutMs) * time.Millisecond
 	if timeout <= 0 {
@@ -164,15 +203,15 @@ func (e *Engine) Lookup(ctx context.Context, tenantID string, req provider.ChatR
 	defer cancel()
 
 	// Tier 1: L1 Exact-Match Lookup (<1ms, $0 embedding cost)
-	if e.cfg.ExactEnabled {
+	if prepared.exact {
 		t1 := time.Now()
-		ent, ok, err := e.store.GetExact(lookupCtx, exactKey)
+		ent, ok, err := e.store.GetExact(lookupCtx, prepared.key)
 		metrics.CacheLookupDuration.WithLabelValues("exact").Observe(time.Since(t1).Seconds())
 		if err != nil {
 			metrics.CacheRequestsTotal.WithLabelValues("exact", "error").Inc()
 			return LookupResult{Outcome: OutcomeBypassError, Latency: time.Since(start)}
 		}
-		if ok && ent != nil {
+		if ok && ent != nil && ent.Partition == prepared.partition && ent.Key == prepared.key {
 			e.exactHits.Add(1)
 			e.recordSavings("exact", ent.OriginalCost)
 			metrics.CacheRequestsTotal.WithLabelValues("exact", "hit").Inc()
@@ -186,21 +225,17 @@ func (e *Engine) Lookup(ctx context.Context, tenantID string, req provider.ChatR
 		metrics.CacheRequestsTotal.WithLabelValues("exact", "miss").Inc()
 	}
 
-	// Tier 2: L2 Semantic Vector Similarity Lookup (for single-user-turn or contextual queries)
-	nonSystemTurns := 0
-	for _, m := range msgs {
-		if m.Role != "system" && m.Role != "developer" {
-			nonSystemTurns++
+	// Tier 2: L2 semantic vector lookup for supported single-turn questions
+	if !prepared.semantic || !e.breaker.Allow() {
+		if !prepared.semantic && e.cfg.SemanticEnabled {
+			metrics.CacheRequestsTotal.WithLabelValues("semantic", "ineligible").Inc()
 		}
-	}
-	if !e.cfg.SemanticEnabled || nonSystemTurns > 3 || !e.breaker.Allow() {
 		e.misses.Add(1)
 		return LookupResult{Outcome: OutcomeMiss, Latency: time.Since(start)}
 	}
 
 	t2 := time.Now()
-	queryText := semanticQueryText(msgs)
-	vec, err := e.embedder.Embed(lookupCtx, queryText)
+	vec, err := e.embedder.Embed(lookupCtx, prepared.prompt)
 	if err != nil {
 		e.breaker.RecordFailure()
 		metrics.CacheRequestsTotal.WithLabelValues("semantic", "error").Inc()
@@ -214,7 +249,8 @@ func (e *Engine) Lookup(ctx context.Context, tenantID string, req provider.ChatR
 		threshold = thresholdOverride
 	}
 
-	match, err := e.store.SearchSemantic(lookupCtx, partition, vec, threshold)
+	query := SemanticQuery{Class: prepared.class, Embedder: e.embedderVersion, Vector: vec}
+	match, err := e.store.SearchSemantic(lookupCtx, prepared.partition, query, threshold)
 	metrics.CacheLookupDuration.WithLabelValues("semantic").Observe(time.Since(t2).Seconds())
 	if err != nil {
 		metrics.CacheRequestsTotal.WithLabelValues("semantic", "error").Inc()
@@ -239,50 +275,57 @@ func (e *Engine) Lookup(ctx context.Context, tenantID string, req provider.ChatR
 	return LookupResult{Outcome: OutcomeMiss, Latency: time.Since(start)}
 }
 
-// Store saves a successful upstream completion into both L1 and L2 asynchronously-safe.
+// Store saves an eligible completion in the enabled cache tiers.
 func (e *Engine) Store(ctx context.Context, tenantID string, req provider.ChatRequest, cacheDirective string, resp *provider.Response) {
-	if resp == nil || strings.TrimSpace(resp.Text) == "" {
-		return
-	}
-	dir := strings.ToLower(strings.TrimSpace(cacheDirective))
-	if dir != "refresh" && !e.isEligible(req, cacheDirective) {
+	e.StorePrepared(ctx, e.Prepare(tenantID, "", "", req, cacheDirective), resp)
+}
+
+func (e *Engine) StorePrepared(ctx context.Context, prepared PreparedRequest, resp *provider.Response) {
+	if (!prepared.exact && !prepared.semantic) || resp == nil || strings.TrimSpace(resp.Text) == "" {
 		return
 	}
 
-	msgs := req.NormalizedMessages()
-	partition := BuildPartition(tenantID, req.Model, req.SystemPrompt())
-	exactKey := BuildExactKey(partition, msgs)
-
+	// Replays report a completed answer. Never save a truncated or filtered reply.
+	if resp.FinishReason != "" && resp.FinishReason != "stop" {
+		return
+	}
 	var vec []float32
-	if e.cfg.SemanticEnabled && e.breaker.CanAttempt() {
+	if prepared.semantic && e.breaker.CanAttempt() {
 		embedCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-		if v, err := e.embedder.Embed(embedCtx, semanticQueryText(msgs)); err == nil {
+		if v, err := e.embedder.Embed(embedCtx, prepared.prompt); err == nil {
 			vec = v
 		}
 		cancel()
 	}
 
+	if !prepared.exact && len(vec) == 0 {
+		return
+	}
 	now := time.Now()
 	ent := &Entry{
-		Key:          exactKey,
-		Partition:    partition,
-		Prompt:       req.LastUserPrompt(),
-		ResponseText: resp.Text,
-		Provider:     resp.Provider,
-		Model:        resp.Model,
-		InputTokens:  resp.InputTokens,
-		OutputTokens: resp.OutputTokens,
-		OriginalCost: resp.Cost,
-		Vector:       vec,
-		CreatedAt:    now,
-		ExpiresAt:    now.Add(e.cfg.TTLDuration()),
+		Key:             prepared.key,
+		Partition:       prepared.partition,
+		Prompt:          prepared.prompt,
+		ResponseText:    resp.Text,
+		Provider:        resp.Provider,
+		Model:           resp.Model,
+		InputTokens:     resp.InputTokens,
+		OutputTokens:    resp.OutputTokens,
+		OriginalCost:    resp.Cost,
+		Vector:          vec,
+		SemanticClass:   prepared.class,
+		EmbedderVersion: e.embedderVersion,
+		CreatedAt:       now,
+		ExpiresAt:       now.Add(e.cfg.TTLDuration()),
 	}
 
 	storeCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
-	if err := e.store.Put(storeCtx, ent); err == nil {
-		metrics.CacheEntriesGauge.Set(float64(e.store.Count()))
+	if err := e.store.Put(storeCtx, ent); err != nil {
+		slog.Warn("Cache write failed", "backend", e.store.Name(), "error", err)
+		return
 	}
+	metrics.CacheEntriesGauge.Set(float64(e.store.Count()))
 }
 
 func (e *Engine) Clear(ctx context.Context, partition string) (int, error) {
@@ -338,17 +381,4 @@ func (e *Engine) recordSavings(tier string, costUSD float64) {
 	}
 	e.savedMicrosUSD.Add(int64(costUSD * 1e8))
 	metrics.CostSavedUSDTotal.WithLabelValues(tier).Add(costUSD)
-}
-
-func semanticQueryText(msgs []provider.Message) string {
-	var parts []string
-	for _, m := range msgs {
-		if m.Role == "system" || m.Role == "developer" {
-			continue
-		}
-		if strings.TrimSpace(m.Content) != "" {
-			parts = append(parts, strings.TrimSpace(m.Content))
-		}
-	}
-	return strings.Join(parts, "\n")
 }
