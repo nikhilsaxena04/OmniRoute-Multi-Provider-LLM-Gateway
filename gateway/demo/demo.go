@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -284,6 +287,8 @@ func (m *Manager) AttachStatsStore(store PublicStatsStore) {
 		if snap.FailoversHandled > 0 {
 			m.failoversHandled.Add(snap.FailoversHandled)
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("Failed to load persisted public stats", "error", err)
 	}
 	m.pendingMu.Lock()
 	m.statsStore = store

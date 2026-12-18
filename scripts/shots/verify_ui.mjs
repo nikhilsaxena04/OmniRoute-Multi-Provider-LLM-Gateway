@@ -1,5 +1,7 @@
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,9 +28,23 @@ function assert(cond, msg) {
 }
 
 async function main() {
+  // Keep the browser checks deterministic, even if the developer has live keys configured.
+  const dir = mkdtempSync(path.join(tmpdir(), "omniroute-ui-"));
+  for (const file of ["routing.yaml", "pricing.yaml", "cache.yaml"]) {
+    copyFileSync(path.join(repoRoot, "gateway", "config", file), path.join(dir, file));
+  }
+  writeFileSync(path.join(dir, "providers.yaml"), JSON.stringify({
+    providers: {
+      velocity_wafer_8b: { type: "demo", model: "omni-demo-fast", simulated_latency_ms: 12 },
+      flash_lite_v2: { type: "demo", model: "omni-demo-balanced", simulated_latency_ms: 25 },
+    },
+  }));
   const proc = spawn(binPath, [], {
-    cwd: path.join(repoRoot, "gateway"),
-    env: { ...process.env, DEMO_MODE: "true", GATEWAY_PORT: String(port) },
+    cwd: dir,
+    env: {
+      DEMO_MODE: "true", GATEWAY_PORT: String(port), OMNIROUTE_CONFIG_DIR: dir,
+      CACHE_EMBEDDING_PROVIDER: "local", CACHE_BACKEND: "memory", STATS_FILE: path.join(dir, "stats.json"),
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -80,11 +96,28 @@ async function main() {
     const sparkHidden = await pageA.locator("#sparklineBox").evaluate((el) => el.classList.contains("hidden"));
     assert(sparkHidden, "Compare sparkline must be hidden before first run");
 
-    // 5. Run 4-step guided demo
+    // 5. Compare the guided demo against the real request and response headers.
+    const chats = [];
+    pageA.on("response", (response) => {
+      if (response.url() !== baseUrl + "/v1/chat/completions") return;
+      const req = response.request();
+      chats.push({
+        messages: req.postDataJSON().messages,
+        directive: req.headers()["x-omniroute-cache"],
+        outcome: response.headers()["x-omniroute-cache"],
+      });
+    });
     await pageA.click("#startGuidedDemoBtn");
     await pageA.waitForSelector("#demoSummaryWrap:not(.hidden)", { timeout: 35000 });
     const summaryText = await pageA.textContent("#demoSummaryGrid");
     assert(!summaryText.includes("NaN") && summaryText.includes("ms"), `Unexpected summary: ${summaryText}`);
+
+    assert(chats.length === 3 && chats.every(({ messages }) => messages.length === 1 && messages[0].role === "user"),
+      "Guided chat must send a single user question for semantic eligibility");
+    assert(chats[0].directive === "refresh" && chats[0].outcome === "BYPASS", "Seed must refresh the cache");
+    assert(chats[1].outcome === "SEMANTIC_HIT" && chats[2].directive === "bypass", "Unexpected replay or circuit test");
+    assert(summaryText.includes("Fresh answer · refresh") && summaryText.includes("L2 semantic hit") &&
+      summaryText.includes("cos 0.91") && summaryText.includes("Failover →"), summaryText);
 
     // Dismiss demo into Playground & verify logs drawer + Cmd+K + Escape
     await pageA.click("#tryOwnPromptBtn");
@@ -123,6 +156,16 @@ async function main() {
     await pageB.click('.snav-item[data-tab="providers"]');
     const bAct = await pageB.getAttribute('button[data-op-prov="velocity_wafer_8b"]', "data-op-act");
     assert(bAct === "trip", `Expected session B velocity_wafer_8b to remain Closed (action=trip), got ${bAct}`);
+    // A higher threshold must show a genuine miss without a score or savings.
+    await pageB.evaluate(() => {
+      const slider = document.querySelector("#tauSlider");
+      slider.value = "0.98";
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await pageB.click("#startGuidedDemoBtn");
+    await pageB.waitForSelector("#demoSummaryWrap:not(.hidden)", { timeout: 35000 });
+    const miss = await pageB.textContent("#demoSummaryGrid");
+    assert(miss.includes("Upstream miss") && !/L2 semantic hit|cos [0-9]|estimated savings/.test(miss), miss);
     await ctxB.close();
 
     // 8. Check theme switching (Obsidian <-> Daylight) & WCAG AA contrast
@@ -201,7 +244,13 @@ async function main() {
     console.log("ALL_UI_VERIFICATION_PASSED");
   } finally {
     if (browser) await browser.close();
-    proc.kill("SIGTERM");
+    if (proc.exitCode === null && proc.signalCode === null) {
+      await new Promise((resolve) => {
+        proc.once("exit", resolve);
+        proc.kill("SIGTERM");
+      });
+    }
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

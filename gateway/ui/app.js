@@ -289,13 +289,14 @@
       .slice(0, 40)
       .map((ev) => {
         const cacheTag = ev.cache || (ev.message ? "event" : "—");
+        const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
         const statusCls = ev.status >= 400 ? "t-err" : "t-ok";
         return `
           <div class="log-row">
             <span>${UI.escapeHTML(ev.timestamp || "")}</span>
             <span class="log-col-hide-sm">${UI.escapeHTML(ev.route || "")}</span>
             <span>${UI.escapeHTML(ev.provider || "—")}</span>
-            <span>${UI.escapeHTML(cacheTag)}${ev.similarity ? ` (${Number(ev.similarity).toFixed(2)})` : ""}</span>
+            <span>${UI.escapeHTML(cacheTag)}${similarity == null ? "" : ` (${similarity.toFixed(2)})`}</span>
             <span>${UI.formatMs(ev.latency_ms)}</span>
             <span class="${statusCls}">${ev.status || 200}</span>
           </div>`;
@@ -371,14 +372,16 @@
         els.sbSaved.textContent = savedStr;
         els.sbSaved.setAttribute("title", savedTip);
       }
+      // Redis only tracks a process-local estimate. It has no session count.
+      const entries = data.cache_backend === "redis" && data.session_scoped ? null : data.cache_entries;
       if (els.graphCacheMeta) {
-        els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${data.cache_entries ?? 0}`;
+        els.graphCacheMeta.textContent = `embedder: ${data.embedder || "local-semantic-384"} · τ=${els.tauSlider.value} · entries=${entries ?? "—"}`;
       }
 
       if (els.cacheAvgMs) els.cacheAvgMs.textContent = avgCachedStr;
       if (els.cacheHitPct) els.cacheHitPct.textContent = hitPct;
       if (els.cacheEntriesCount) {
-        els.cacheEntriesCount.textContent = hasReqs || (data.cache_entries || 0) > 0 ? UI.formatCount(data.cache_entries ?? 0) : "—";
+        els.cacheEntriesCount.textContent = entries != null && (hasReqs || entries > 0) ? UI.formatCount(entries) : "—";
       }
       if (els.cacheSavedTotal) {
         els.cacheSavedTotal.textContent = savedStr;
@@ -567,16 +570,17 @@
       headers: authHeaders(),
       body: JSON.stringify({ provider, action }),
     });
-    if (res.ok) {
-      const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
-      UI.showToast(
-        action === "trip"
-          ? `${friendly} Open in your session — next Playground request fails over`
-          : `Restored ${friendly} to Closed`,
-        action === "trip" ? "info" : "success"
-      );
+    if (!res.ok) {
+      UI.showToast(`Circuit ${action} failed (HTTP ${res.status})`, "danger");
+      return false;
     }
+    const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
+    UI.showToast(
+      action === "trip" ? `Opened the circuit for ${friendly}` : `Reset the circuit for ${friendly}`,
+      action === "trip" ? "info" : "success"
+    );
     await refreshStatus();
+    return true;
   }
 
   if (els.sbSyncBtn) els.sbSyncBtn.addEventListener("click", refreshStatus);
@@ -647,7 +651,7 @@
   if (els.presetOutageBtn) {
     els.presetOutageBtn.addEventListener("click", async () => {
       const target = knownProviders.find((p) => p.state !== "OPEN")?.name || "pollinations_live";
-      await toggleCircuit(target, "trip");
+      if (!await toggleCircuit(target, "trip")) return;
       els.promptInput.value = "Explain sliding-window circuit breakers in two sentences.";
       updateCharCounter();
       els.cachePolicySelect.value = "bypass";
@@ -699,10 +703,7 @@
         body: JSON.stringify({
           model,
           stream,
-          messages: [
-            { role: "system", content: "You are a sharp, concise systems engineering assistant." },
-            { role: "user", content: prompt },
-          ],
+          messages: [{ role: "user", content: prompt }],
         }),
       });
 
@@ -751,6 +752,8 @@
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
+        let streamError = null;
+        let finished = false;
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -768,22 +771,26 @@
             const line = raw.trim();
             if (!line.startsWith("data:")) continue;
             const payload = line.slice(5).trim();
-            if (payload === "[DONE]") continue;
-            try {
-              const chunk = JSON.parse(payload);
-              const delta = chunk.choices?.[0]?.delta?.content;
-              if (delta) {
-                streamedText += delta;
-                els.chatOutput.innerHTML = formatProseHTML(streamedText);
-              }
-              if (chunk.omniroute) meta = chunk.omniroute;
-            } catch {}
+            if (payload === "[DONE]") {
+              finished = true;
+              continue;
+            }
+            const chunk = JSON.parse(payload);
+            const delta = chunk.choices?.[0]?.delta?.content;
+            if (delta) {
+              streamedText += delta;
+              els.chatOutput.innerHTML = formatProseHTML(streamedText);
+            }
+            if (chunk.error) streamError = chunk.error.message || "The upstream stream failed";
+            if (chunk.omniroute) meta = chunk.omniroute;
           }
         }
+        if (streamError) throw new Error(streamError);
+        if (!finished) throw new Error("The stream ended before completion.");
       }
 
       const clientMs = Math.max(0.1, performance.now() - t0);
-      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs);
+      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir);
     } catch (err) {
       els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", "Request failed");
       els.chatOutput.innerHTML = `
@@ -800,60 +807,70 @@
       clearInterval(waitTimer);
       els.sendChatBtn.disabled = false;
       await refreshStatus();
+      refreshPublicStats();
     }
   }
 
-  function recordDispatchTelemetry(prompt, meta, headers, clientMs) {
-    const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache") || "MISS";
+  function cacheOutcomeLabel(state, directive) {
+    switch (state) {
+      case "MISS": return "Upstream miss";
+      case "BYPASS": return directive === "refresh" ? "Fresh answer · refresh" : "Cache bypassed";
+      case "BYPASS_ERROR": return "Cache unavailable · routed";
+      case "EXACT_HIT": return "L1 exact hit";
+      case "SEMANTIC_HIT": return "L2 semantic hit";
+      default: return "Cache outcome unavailable";
+    }
+  }
+
+  function telemetryNumber(value) {
+    if (value == null || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function generationCostLabel(result) {
+    const cost = result.cost == null ? "Generation cost unavailable" : UI.formatUSD(result.cost, { perRequest: true });
+    return result.saved > 0 ? `${cost} · estimated savings ${UI.formatUSD(result.saved, { perRequest: true })}` : cost;
+  }
+
+  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive) {
+    const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache");
     const prov = meta?.provider || headers.get("X-OmniRoute-Provider") || "router";
     const mod = meta?.model || headers.get("X-OmniRoute-Model") || "";
-    const sim = meta?.similarity ?? parseFloat(headers.get("X-OmniRoute-Cache-Similarity") || "0");
-    const cost = meta?.cost_usd ?? parseFloat(headers.get("X-OmniRoute-Cost-USD") || "0");
-    const saved = meta?.cost_saved_usd ?? parseFloat(headers.get("X-OmniRoute-Cost-Saved-USD") || "0");
+    const sim = telemetryNumber(meta?.similarity ?? headers.get("X-OmniRoute-Cache-Similarity"));
+    const cost = telemetryNumber(meta?.cost_usd ?? headers.get("X-OmniRoute-Cost-USD"));
+    const saved = telemetryNumber(meta?.cost_saved_usd ?? headers.get("X-OmniRoute-Cost-Saved-USD"));
     const failovers = meta?.failover_count ?? parseInt(headers.get("X-OmniRoute-Failover-Count") || "0", 10);
     const ms = meta?.latency_ms !== undefined ? meta.latency_ms : clientMs;
     const isHit = cacheState === "EXACT_HIT" || cacheState === "SEMANTIC_HIT";
 
     lastRoutedProvider = prov;
 
-    if (cacheState === "SEMANTIC_HIT") {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("hit", `L2 hit · cos ${Number(sim).toFixed(2)}`);
-    } else if (cacheState === "EXACT_HIT") {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("hit", "L1 exact hit");
-    } else if (failovers > 0) {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("failover", `Failover (${failovers})`);
-    } else {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Upstream miss");
-    }
+    const label = cacheOutcomeLabel(cacheState, directive);
+    const score = cacheState === "SEMANTIC_HIT" && sim != null ? `cos ${sim.toFixed(2)}` : "";
+    const outcome = [label, score].filter(Boolean).join(" · ");
+    const badge = isHit ? "hit" : failovers > 0 ? "failover" : cacheState === "BYPASS_ERROR" ? "warn" : "miss";
+    els.respCacheBadge.innerHTML = UI.statusBadgeHTML(badge, failovers > 0 && !isHit ? `Failover (${failovers}) · ${label}` : outcome);
 
     const friendly = knownProviders.find((p) => p.name === prov)?.display_name || prov;
     if (els.graphCacheNode) els.graphCacheNode.classList.toggle("flash-hit", isHit);
     if (els.graphCachePill) {
-      els.graphCachePill.textContent =
-        cacheState === "SEMANTIC_HIT" && sim > 0
-          ? `L2 cos=${Number(sim).toFixed(2)} · ${UI.formatMs(ms)}`
-          : cacheState === "EXACT_HIT"
-            ? `L1 exact · ${UI.formatMs(ms)}`
-            : failovers > 0
-              ? `Failover → ${friendly}`
-              : `Miss → ${friendly}`;
+      els.graphCachePill.textContent = `${outcome} → ${friendly}`;
     }
-    const costPart = isHit
-      ? `cost $0.00 (saved ${UI.formatUSD(saved, { perRequest: true })})`
-      : `cost ${UI.formatUSD(cost, { perRequest: true })}`;
-    const items = [`${cacheState}`, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart];
+    const costPart = generationCostLabel({ cost, saved });
+    const items = [label, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart];
     if (failovers > 0) items.push(`failovers: ${failovers}`);
     els.respTelemetryFoot.innerHTML = items.map((x) => `<span>${UI.escapeHTML(x)}</span>`).join("");
 
     latencySamples.push(Math.max(0.5, Number(ms)));
-    const hitsCount = sessionEvents.filter((e) => e.cache === "EXACT_HIT" || e.cache === "SEMANTIC_HIT").length + (isHit ? 1 : 0);
-    cacheHitSamples.push(Math.round((hitsCount / Math.max(1, latencySamples.length)) * 100));
+    // The SSE event may arrive before or after this response. Sample each completion once.
+    cacheHitSamples.push(isHit ? 1 : 0);
     if (latencySamples.length > 20) {
       latencySamples.shift();
       cacheHitSamples.shift();
     }
 
-    return { cacheState, prov, friendly, mod, sim, cost, saved, failovers, ms };
+    return { cacheState, label, score, outcome, isHit, prov, friendly, mod, sim, cost, saved, failovers, ms };
   }
 
   if (els.chatForm) {
@@ -896,11 +913,11 @@
               .slice(0, 20)
               .map((ev) => {
                 const isHit = ev.cache === "EXACT_HIT" || ev.cache === "SEMANTIC_HIT";
-                const simStr = ev.similarity ? Number(ev.similarity).toFixed(2) : "—";
+                const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
+                const simStr = similarity == null ? "—" : similarity.toFixed(2);
                 const matched = ev.matched_prompt ? ev.matched_prompt : "—";
-                const badge = isHit
-                  ? UI.statusBadgeHTML("hit", ev.cache === "EXACT_HIT" ? "L1 exact" : "L2 semantic")
-                  : UI.statusBadgeHTML("miss", "Miss");
+                const kind = isHit ? "hit" : ev.cache === "BYPASS_ERROR" ? "warn" : "miss";
+                const badge = UI.statusBadgeHTML(kind, cacheOutcomeLabel(ev.cache));
                 return `
                   <tr>
                     <td>${UI.escapeHTML(ev.prompt || "—")}</td>
@@ -918,7 +935,8 @@
 
   async function runParaphraseDemoFromCache() {
     switchTab("playground");
-    await dispatchChat({ prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
+    const seed = await dispatchChat({ prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
+    if (!seed) return;
     await new Promise((r) => setTimeout(r, 80));
     await dispatchChat({ prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
     switchTab("cache");
@@ -1026,6 +1044,7 @@
     } finally {
       els.runArenaBtn.disabled = false;
       await refreshStatus();
+      refreshPublicStats();
     }
   }
 
@@ -1058,10 +1077,15 @@
         .join(" ");
     };
     const maxLat = Math.max(120, ...latencySamples);
+    let hits = 0;
+    const hitRates = cacheHitSamples.map((sample, i) => {
+      hits += sample;
+      return (hits * 100) / (i + 1);
+    });
     els.telemetrySparkline.innerHTML = `
       <line x1="0" y1="${h - pad}" x2="${w}" y2="${h - pad}" stroke="currentColor" stroke-opacity="0.1" stroke-width="1"/>
       <path d="${makePath(latencySamples, maxLat)}" fill="none" stroke="#E85325" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="${makePath(cacheHitSamples, 100)}" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${makePath(hitRates, 100)}" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     `;
   }
 
@@ -1127,8 +1151,8 @@
         cacheDir: "refresh",
       });
       if (runToken !== guidedDemoToken) return;
-      if (!r1) throw new Error("Step 1 failed");
-      setDemoStepState(1, "is-done", `${r1.friendly} · ${UI.formatMs(r1.ms)} · ${UI.formatUSD(r1.cost, { perRequest: true })}`);
+      if (!r1 || !r1.prov || r1.prov === "router") throw new Error("The seed request did not report a provider");
+      setDemoStepState(1, "is-done", `${r1.label} · ${r1.friendly} · ${UI.formatMs(r1.ms)}`);
       await beat(620);
       if (runToken !== guidedDemoToken) return;
 
@@ -1146,7 +1170,7 @@
       });
       if (runToken !== guidedDemoToken) return;
       if (!r2) throw new Error("Step 2 failed");
-      setDemoStepState(2, "is-done", `cos ${Number(r2.sim || 1).toFixed(2)} · ${UI.formatMs(r2.ms)} · saved ${UI.formatUSD(r2.saved, { perRequest: true })}`);
+      setDemoStepState(2, "is-done", `${r2.outcome} · ${UI.formatMs(r2.ms)} · ${generationCostLabel(r2)}`);
       await beat(640);
       if (runToken !== guidedDemoToken) return;
 
@@ -1154,7 +1178,10 @@
       els.playgroundGraphPane?.classList.add("demo-highlight");
       setDemoStepState(3, "is-active", `Opening circuit on ${r1.friendly}...`);
       trippedProv = r1.prov;
-      await toggleCircuit(r1.prov, "trip");
+      if (!await toggleCircuit(r1.prov, "trip")) {
+        trippedProv = "";
+        throw new Error("Could not open the primary circuit.");
+      }
       if (runToken !== guidedDemoToken) return;
       await beat(560);
       if (runToken !== guidedDemoToken) return;
@@ -1167,17 +1194,13 @@
         cacheDir: "bypass",
       });
       if (runToken !== guidedDemoToken) return;
-      if (!r3) {
-        await toggleCircuit(r1.prov, "reset");
-        trippedProv = "";
-        throw new Error("Step 3 failed");
-      }
-      setDemoStepState(3, "is-done", `${r1.friendly} Open → ${r3.friendly} · ${UI.formatMs(r3.ms)}`);
+      if (!r3) throw new Error("Step 3 failed");
+      const relay = r3.failovers > 0 ? `Failover → ${r3.friendly}` : "No failover reported";
+      setDemoStepState(3, "is-done", `${relay} · ${UI.formatMs(r3.ms)}`);
       await beat(700);
       if (runToken !== guidedDemoToken) return;
 
-      setDemoStepState(3, "is-done", `Recovered ${r1.friendly} · relayed via ${r3.friendly}`);
-      await toggleCircuit(r1.prov, "reset");
+      if (!await toggleCircuit(r1.prov, "reset")) throw new Error("Could not reset the primary circuit.");
       trippedProv = "";
       if (runToken !== guidedDemoToken) return;
       await beat(260);
@@ -1191,23 +1214,21 @@
 
       const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.");
       if (runToken !== guidedDemoToken) return;
-      if (!r4) throw new Error("Step 4 failed");
-      const winName = r4.winner
-        ? (knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider)
-        : "Complete";
+      if (!r4?.winner) throw new Error("No provider completed the comparison.");
+      const winName = knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider;
       setDemoStepState(4, "is-done", `Fastest: ${winName} (${UI.formatMs(r4.winner?.latency_ms)})`);
       await beat(420);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.demoSummaryGrid.innerHTML = [
-        UI.statCardHTML({ label: "1. Upstream miss", value: UI.formatMs(r1.ms), hint: `${r1.friendly} · ${UI.formatUSD(r1.cost, { perRequest: true })}` }),
-        UI.statCardHTML({ label: "2. L2 semantic hit", value: UI.formatMs(r2.ms), hint: `cos ${Number(r2.sim || 1).toFixed(2)} · $0.00`, tone: "success" }),
-        UI.statCardHTML({ label: "3. Failover relay", value: UI.formatMs(r3.ms), hint: `Backup: ${r3.friendly}` }),
-        UI.statCardHTML({ label: "4. Fastest compare", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
+        UI.statCardHTML({ label: r1.label, value: UI.formatMs(r1.ms), hint: `${r1.friendly} · ${generationCostLabel(r1)}` }),
+        UI.statCardHTML({ label: r2.label, value: UI.formatMs(r2.ms), hint: [r2.score, generationCostLabel(r2)].filter(Boolean).join(" · "), tone: r2.isHit ? "success" : "" }),
+        UI.statCardHTML({ label: "Circuit test", value: UI.formatMs(r3.ms), hint: relay }),
+        UI.statCardHTML({ label: "Fastest provider", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
       ].join("");
       els.demoSummaryWrap.classList.remove("hidden");
-      els.firstRunSub.textContent = "All four steps ran live against your session sandbox.";
+      els.firstRunSub.textContent = "All four steps completed. Providers marked Demo use simulated responses.";
       localStorage.setItem("omniroute_demo_done", "1");
     } catch (err) {
       if (runToken === guidedDemoToken) {
@@ -1493,7 +1514,7 @@ GET ${v1Base}/models`,
         group: "Demo",
         icon: "⚡",
         label: "Run 30-second interactive demo",
-        sub: "4 live requests: miss, semantic hit, failover, compare",
+        sub: "Fresh answer, paraphrase, circuit test, and comparison",
         hint: "Demo",
         run: () => {
           document.getElementById("console")?.scrollIntoView({ behavior: "smooth" });
@@ -1791,15 +1812,12 @@ GET ${v1Base}/models`,
       if (d && typeof d.github_stars === "number" && d.github_stars > 0) {
         applyGitHubStars(d.github_stars);
       }
-      if (!strip) return;
-      if (!d || !d.requests_served) {
-        strip.classList.add("hidden");
-        return;
-      }
-      document.getElementById("pubReqCount").textContent = UI.formatCount(d.requests_served);
+      if (!strip || !d) return;
+      const hasTraffic = typeof d.requests_served === "number" && d.requests_served > 0;
+      document.getElementById("pubReqCount").textContent = hasTraffic ? UI.formatCount(d.requests_served) : "—";
       document.getElementById("pubCachedMs").textContent =
-        d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
-      document.getElementById("pubFailovers").textContent = UI.formatCount(d.failovers_handled || 0);
+        hasTraffic && d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
+      document.getElementById("pubFailovers").textContent = hasTraffic ? UI.formatCount(d.failovers_handled || 0) : "—";
       strip.classList.remove("hidden");
     } catch {
       if (strip) strip.classList.add("hidden");
@@ -1833,4 +1851,5 @@ GET ${v1Base}/models`,
   initEventStream();
   refreshStatus();
   setInterval(refreshStatus, 2000);
+  setInterval(refreshPublicStats, 10000);
 })();

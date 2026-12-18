@@ -204,7 +204,7 @@
                 <g transform="translate(424, 20)">
                   <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
                   <circle cx="13" cy="17" r="3" fill="#22C55E" />
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">openai-fast</text>
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">openai</text>
                   <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Pollinations · Closed</text>
                 </g>
 
@@ -246,7 +246,7 @@
                 </div>
                 <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot hm-dot-orange"></span></div>
                 <div class="hm-prov-grid">
-                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>openai-fast</span><em>Live</em></div>
+                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>openai</span><em>Live</em></div>
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-fast</span><em>42 ms</em></div>
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-balanced</span><em>96 ms</em></div>
                   <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-reasoner</span><em>185 ms</em></div>
@@ -408,7 +408,7 @@
 
           <div class="arch-title-block">
             <h3>L1 exact + L2 semantic cache</h3>
-            <p>Cosine similarity recall partitioned by tenant &amp; system prompt so repeated or paraphrased queries never pay upstream twice.</p>
+            <p>Reuse exact replies and supported paraphrases within a tenant. The example below uses illustrative timings and scores.</p>
           </div>
 
           <div class="cache-tile-stage">
@@ -623,21 +623,21 @@
                 <div class="step-item" data-demo-step="1">
                   <span class="step-num">1</span>
                   <div>
-                    <div class="step-title">Upstream miss</div>
+                    <div class="step-title">Fresh answer</div>
                     <div class="step-desc" id="stepDesc1">Send initial question</div>
                   </div>
                 </div>
                 <div class="step-item" data-demo-step="2">
                   <span class="step-num">2</span>
                   <div>
-                    <div class="step-title">Semantic hit</div>
+                    <div class="step-title">Paraphrase check</div>
                     <div class="step-desc" id="stepDesc2">Send paraphrase</div>
                   </div>
                 </div>
                 <div class="step-item" data-demo-step="3">
                   <span class="step-num">3</span>
                   <div>
-                    <div class="step-title">Failover relay</div>
+                    <div class="step-title">Circuit test</div>
                     <div class="step-desc" id="stepDesc3">Simulate outage &amp; reroute</div>
                   </div>
                 </div>
@@ -850,7 +850,7 @@
               <div class="seg-legend">
                 <span><i class="swatch-l1"></i> L1 exact (<b id="legL1">0</b>)</span>
                 <span><i class="swatch-l2"></i> L2 semantic (<b id="legL2">0</b>)</span>
-                <span><i class="swatch-up"></i> Upstream miss (<b id="legMiss">0</b>)</span>
+                <span><i class="swatch-up"></i> Upstream (<b id="legMiss">0</b>)</span>
               </div>
 
               <div class="threshold-row">
