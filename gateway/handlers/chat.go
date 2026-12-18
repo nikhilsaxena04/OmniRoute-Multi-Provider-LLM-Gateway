@@ -21,6 +21,8 @@ import (
 	"github.com/nikhilsaxena04/omni-router/router"
 )
 
+const demoCacheStrategyPrefix = "demo-pool:v2:"
+
 const maxRequestBodyBytes = 2 * 1024 * 1024 // 2 MB DoS protection cap
 
 type ChatHandler struct {
@@ -141,7 +143,7 @@ func (h *ChatHandler) prepareDemoScope(w http.ResponseWriter, r *http.Request, r
 			return ctx, "", rawTenant, false
 		}
 		sid := h.Demo.EnsureSession(w, r)
-		ctx = router.WithSessionTrips(ctx, h.Demo.TrippedMap(sid))
+		ctx = router.WithDemoRouting(router.WithSessionTrips(ctx, h.Demo.TrippedMap(sid)))
 		return ctx, sid, rawTenant, true
 	}
 
@@ -173,11 +175,25 @@ func (h *ChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	strategy := strings.TrimSpace(r.Header.Get("X-OmniRoute-Strategy"))
 	// In public demo mode, keep API-key traffic separate from cookie-only sandbox traffic.
-	cacheSession := sid
-	if h.Demo != nil && h.Demo.DemoMode && !h.Demo.IsDemoSessionRequest(r) {
-		cacheSession = ""
+	cacheSession, cacheStrategy := sid, strategy
+	if h.Demo != nil && h.Demo.DemoMode {
+		if h.Demo.IsDemoSessionRequest(r) {
+			// The simulator pool must not replay a response from the previous guest routing policy.
+			cacheStrategy = demoCacheStrategyPrefix + strategy
+		} else {
+			cacheSession = ""
+		}
 	}
-	prepared := h.Cache.Prepare(tenantID, cacheSession, strategy, req, r.Header.Get("X-OmniRoute-Cache"))
+	cacheDirective := r.Header.Get("X-OmniRoute-Cache")
+	if router.IsKeylessModel(req.Model) {
+		// Asking a live model should always make a fresh upstream request.
+		cacheDirective = "bypass"
+		if req.MaxTokens == nil || *req.MaxTokens <= 0 || *req.MaxTokens > 256 {
+			budget := 256
+			req.MaxTokens = &budget
+		}
+	}
+	prepared := h.Cache.Prepare(tenantID, cacheSession, cacheStrategy, req, cacheDirective)
 	if cacheSession != "" && prepared.Partition() != "" {
 		h.Demo.RegisterPartition(sid, prepared.Partition())
 	}
@@ -328,9 +344,7 @@ func (h *ChatHandler) handleComplete(w http.ResponseWriter, r *http.Request, req
 	}
 
 	// 3. Populate Two-Tier Cache & Fire-and-Forget Cloud Observability
-	if h.Cache != nil {
-		go h.Cache.StorePrepared(context.Background(), prepared, resp)
-	}
+	h.storeCompletion(r, prepared, resp)
 	promptSummary := req.LastUserPrompt()
 	if h.Demo != nil {
 		h.Demo.RecordChat(sid, demo.RequestEvent{
@@ -602,9 +616,7 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 		FinishReason:  finish,
 		FailoverCount: failovers,
 	}
-	if h.Cache != nil {
-		go h.Cache.StorePrepared(context.Background(), prepared, synthResp)
-	}
+	h.storeCompletion(r, prepared, synthResp)
 	promptSummary := req.LastUserPrompt()
 	if h.Demo != nil {
 		h.Demo.RecordChat(sid, demo.RequestEvent{
@@ -646,4 +658,18 @@ func (h *ChatHandler) handleStream(w http.ResponseWriter, r *http.Request, req p
 
 	fmt.Fprintf(w, "data: [DONE]\n\n")
 	flusher.Flush()
+}
+
+// The guest demo follows a refresh immediately with a paraphrase. Finish the
+// bounded cache write before completing that refresh so the next lookup can see it.
+func (h *ChatHandler) storeCompletion(r *http.Request, prepared cache.PreparedRequest, resp *provider.Response) {
+	if h.Cache == nil {
+		return
+	}
+	if h.Demo != nil && h.Demo.IsDemoSessionRequest(r) &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-OmniRoute-Cache")), "refresh") {
+		h.Cache.StorePrepared(r.Context(), prepared, resp)
+		return
+	}
+	go h.Cache.StorePrepared(context.Background(), prepared, resp)
 }

@@ -152,7 +152,7 @@ func testDemoSessions(t *testing.T, cacheCfg config.CacheConfig) {
 			"What HTTP status code means Too Many Requests?":                     exact,
 			"Which HTTP code is returned for rate limiting / too many requests?": semantic,
 		} {
-			prepared := cacheEng.Prepare("", cookie.Value, "", provider.ChatRequest{Model: "auto", Prompt: prompt}, "")
+			prepared := cacheEng.Prepare("", cookie.Value, demoCacheStrategyPrefix, provider.ChatRequest{Model: "auto", Prompt: prompt}, "")
 			if got := cacheEng.LookupPrepared(t.Context(), prepared, 0).Outcome; got != want {
 				t.Fatalf("lookup %q got %s, want %s", prompt, got, want)
 			}

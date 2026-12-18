@@ -81,7 +81,6 @@
 
     arenaForm: document.getElementById("arenaForm"),
     arenaPromptInput: document.getElementById("arenaPromptInput"),
-    arenaCountPill: document.getElementById("arenaCountPill"),
     runArenaBtn: document.getElementById("runArenaBtn"),
     emptyCompareBtn: document.getElementById("emptyCompareBtn"),
     compareEmptyState: document.getElementById("compareEmptyState"),
@@ -330,6 +329,13 @@
   }
 
   // Live Status Polling via /api/stats (session-aware, truthful)
+  let publicDemoMode = false;
+  const keylessModel = "omniroute/keyless";
+  const simulatorModel = "omniroute/demo";
+  const chatModeNote = document.getElementById("chatModeNote");
+  const isSimulated = (p) => p.type === "demo" || p.type === "sandbox";
+  const includeLive = document.getElementById("compareIncludeLive");
+
   async function refreshStatus() {
     try {
       const res = await fetch("/api/stats", { headers: authHeaders(), cache: "no-store" });
@@ -337,6 +343,7 @@
       const data = await res.json();
       const providers = data.providers || [];
       knownProviders = providers;
+      publicDemoMode = data.demo_mode === true;
 
       if (els.sessionModeLabel) {
         els.sessionModeLabel.textContent = data.demo_mode ? "Demo · your session" : "Local · session";
@@ -346,7 +353,11 @@
       const ratio = `${healthyCount}/${providers.length}`;
       if (els.appHealthy) els.appHealthy.textContent = ratio;
       if (els.sidebarHealthPill) els.sidebarHealthPill.textContent = ratio;
-      if (els.arenaCountPill) els.arenaCountPill.textContent = `${providers.length} active`;
+      const simulators = providers.filter(isSimulated);
+      if (includeLive) {
+        includeLive.closest("label").classList.toggle("hidden",
+          !publicDemoMode || !!els.apiKeyInput?.value.trim() || simulators.length === 0 || simulators.length === providers.length);
+      }
 
       const hasReqs = (data.requests || 0) > 0;
       const totalHits = (data.l1_hits || 0) + (data.l2_hits || 0);
@@ -547,29 +558,62 @@
     }
   }
 
+  function updateChatModeNote() {
+    if (!chatModeNote || !els.modelSelect) return;
+    const model = els.modelSelect.value;
+    const provider = knownProviders.find((p) => p.name === model);
+    if (model === keylessModel) {
+      chatModeNote.textContent = "Sends your prompt to an anonymous live provider. Avoid sharing private information. Responses may queue. Web search is unavailable.";
+    } else if (model === simulatorModel || (provider && isSimulated(provider))) {
+      chatModeNote.textContent = "Uses scripted demo answers to show routing, cache reuse and failover.";
+    } else if (provider) {
+      chatModeNote.textContent = "Uses the selected upstream or a reported backup. Cache settings apply.";
+    } else {
+      chatModeNote.textContent = "Uses the selected routing strategy. The response labels its source.";
+    }
+    els.cachePolicySelect.classList.toggle("hidden", model === keylessModel);
+  }
+
+  function pickChatModel(model) {
+    els.modelSelect.value = model;
+    updateChatModeNote();
+  }
+
   function syncModelDropdown(providers) {
     if (!els.modelSelect) return;
     const cur = els.modelSelect.value;
     const opts = [
+      `<option value="${keylessModel}">Live models (no API key)</option>`,
+      `<option value="${simulatorModel}">Simulated demo</option>`,
       `<option value="auto">Auto (priority + failover)</option>`,
       `<option value="fastest">Fastest (lowest latency)</option>`,
       `<option value="cheapest">Cheapest ($/1M tokens)</option>`,
       `<optgroup label="Specific provider">`,
-      ...providers.map((p) => `<option value="${UI.escapeHTML(p.name)}">${UI.escapeHTML(p.display_name || p.name)} (${UI.escapeHTML(p.model_id)})</option>`),
+      ...providers.map((p) => `<option value="${UI.escapeHTML(p.name)}">${UI.escapeHTML(p.display_name || p.name)}${isSimulated(p) ? " · simulated" : ""} (${UI.escapeHTML(p.model_id)})</option>`),
       `</optgroup>`,
     ];
     els.modelSelect.innerHTML = opts.join("");
     if ([...els.modelSelect.options].some((o) => o.value === cur)) {
       els.modelSelect.value = cur;
     }
+    updateChatModeNote();
   }
 
+  els.modelSelect?.addEventListener("change", updateChatModeNote);
+  updateChatModeNote();
+
   async function toggleCircuit(provider, action) {
-    const res = await fetch("/v1/admin/circuit", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ provider, action }),
-    });
+    let res;
+    try {
+      res = await fetch("/v1/admin/circuit", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ provider, action }),
+      });
+    } catch (error) {
+      UI.showToast(`Circuit ${action} failed: ${error.message}`, "danger");
+      return false;
+    }
     if (!res.ok) {
       UI.showToast(`Circuit ${action} failed (HTTP ${res.status})`, "danger");
       return false;
@@ -636,6 +680,7 @@
     els.presetAskBtn.addEventListener("click", () => {
       els.promptInput.value = "What HTTP status code means Too Many Requests?";
       updateCharCounter();
+      pickChatModel(simulatorModel);
       els.cachePolicySelect.value = "";
       els.chatForm.requestSubmit();
     });
@@ -644,19 +689,37 @@
     els.presetParaphraseBtn.addEventListener("click", () => {
       els.promptInput.value = "Which HTTP code is returned when rate limiting / too many requests?";
       updateCharCounter();
+      pickChatModel(simulatorModel);
       els.cachePolicySelect.value = "";
       els.chatForm.requestSubmit();
     });
   }
   if (els.presetOutageBtn) {
     els.presetOutageBtn.addEventListener("click", async () => {
-      const target = knownProviders.find((p) => p.state !== "OPEN")?.name || "pollinations_live";
-      if (!await toggleCircuit(target, "trip")) return;
-      els.promptInput.value = "Explain sliding-window circuit breakers in two sentences.";
-      updateCharCounter();
-      els.cachePolicySelect.value = "bypass";
-      await dispatchChat();
-      els.cachePolicySelect.value = "";
+      if (guidedDemoRunning || els.sendChatBtn.disabled || els.presetOutageBtn.disabled) return;
+      if (publicDemoMode && els.apiKeyInput?.value.trim()) {
+        UI.showToast("Clear the API key to simulate an outage in your demo session.", "warn");
+        return;
+      }
+      const available = knownProviders.filter((p) => p.state !== "OPEN");
+      const target = available.find(isSimulated)?.name;
+      if (!target) {
+        UI.showToast("No simulated provider is available to trip.", "warn");
+        return;
+      }
+      els.presetOutageBtn.disabled = true;
+      try {
+        if (await toggleCircuit(target, "trip")) {
+          await dispatchChat({
+            model: target,
+            prompt: "Explain sliding-window circuit breakers in two sentences.",
+            cacheDir: "bypass",
+          });
+        }
+      } finally {
+        await toggleCircuit(target, "reset");
+        els.presetOutageBtn.disabled = false;
+      }
     });
   }
 
@@ -671,7 +734,7 @@
 
     const model = opts.model ?? els.modelSelect.value;
     const stream = opts.stream !== undefined ? opts.stream : els.streamToggle.checked;
-    const cacheDir = opts.cacheDir !== undefined ? opts.cacheDir : els.cachePolicySelect.value;
+    const cacheDir = model === keylessModel ? "bypass" : (opts.cacheDir ?? els.cachePolicySelect.value);
     const tenant = (els.tenantInput ? els.tenantInput.value.trim() : "") || "demo-workspace";
     const tau = els.tauSlider ? els.tauSlider.value : "0.78";
 
@@ -700,6 +763,7 @@
       const res = await fetch("/v1/chat/completions", {
         method: "POST",
         headers: authHeaders(extraHeaders),
+        signal: opts.signal,
         body: JSON.stringify({
           model,
           stream,
@@ -735,6 +799,7 @@
       }
 
       let meta = null;
+      let finishReason = "";
       const formatProseHTML = (raw) =>
         UI.escapeHTML(raw || "")
           .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -746,6 +811,7 @@
         const data = await res.json();
         els.chatOutput.innerHTML = formatProseHTML(data.choices?.[0]?.message?.content || "");
         meta = data.omniroute;
+        finishReason = data.choices?.[0]?.finish_reason || "";
       } else {
         let streamedText = "";
         els.chatOutput.textContent = "";
@@ -757,13 +823,6 @@
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          if (!gotFirstToken) {
-            gotFirstToken = true;
-            clearInterval(waitTimer);
-            const ttftMs = Math.max(0.1, performance.now() - t0);
-            els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
-            els.respTelemetryFoot.innerHTML = `<span>First token in ${UI.formatMs(ttftMs)}</span>`;
-          }
           buf += dec.decode(value, { stream: true });
           const lines = buf.split("\n");
           buf = lines.pop() || "";
@@ -778,11 +837,19 @@
             const chunk = JSON.parse(payload);
             const delta = chunk.choices?.[0]?.delta?.content;
             if (delta) {
+              if (!gotFirstToken) {
+                gotFirstToken = true;
+                clearInterval(waitTimer);
+                const ttftMs = performance.now() - t0;
+                els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
+                els.respTelemetryFoot.innerHTML = `<span>First text in ${UI.formatMs(ttftMs)}</span>`;
+              }
               streamedText += delta;
               els.chatOutput.innerHTML = formatProseHTML(streamedText);
             }
             if (chunk.error) streamError = chunk.error.message || "The upstream stream failed";
             if (chunk.omniroute) meta = chunk.omniroute;
+            finishReason = chunk.choices?.[0]?.finish_reason || finishReason;
           }
         }
         if (streamError) throw new Error(streamError);
@@ -790,12 +857,13 @@
       }
 
       const clientMs = Math.max(0.1, performance.now() - t0);
-      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir);
+      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason);
     } catch (err) {
-      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", "Request failed");
+      const errorTitle = model === keylessModel ? "Live request failed" : "Request failed";
+      els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", errorTitle);
       els.chatOutput.innerHTML = `
         <div class="inline-error-card">
-          <strong>Request failed</strong>
+          <strong>${errorTitle}</strong>
           <p>${UI.escapeHTML(err.message)}</p>
           <div><button type="button" class="btn-subtle-xs" id="retryChatBtn">Retry</button></div>
         </div>`;
@@ -833,7 +901,7 @@
     return result.saved > 0 ? `${cost} · estimated savings ${UI.formatUSD(result.saved, { perRequest: true })}` : cost;
   }
 
-  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive) {
+  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive, finishReason) {
     const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache");
     const prov = meta?.provider || headers.get("X-OmniRoute-Provider") || "router";
     const mod = meta?.model || headers.get("X-OmniRoute-Model") || "";
@@ -852,14 +920,21 @@
     const badge = isHit ? "hit" : failovers > 0 ? "failover" : cacheState === "BYPASS_ERROR" ? "warn" : "miss";
     els.respCacheBadge.innerHTML = UI.statusBadgeHTML(badge, failovers > 0 && !isHit ? `Failover (${failovers}) · ${label}` : outcome);
 
-    const friendly = knownProviders.find((p) => p.name === prov)?.display_name || prov;
+    const servingProvider = knownProviders.find((p) => p.name === prov);
+    const friendly = servingProvider?.display_name || prov;
+    const source = servingProvider
+      ? isSimulated(servingProvider)
+        ? (isHit ? "Cached simulated answer" : "Simulated answer")
+        : (isHit ? "Cached model answer" : "Live model answer")
+      : "";
     if (els.graphCacheNode) els.graphCacheNode.classList.toggle("flash-hit", isHit);
     if (els.graphCachePill) {
       els.graphCachePill.textContent = `${outcome} → ${friendly}`;
     }
     const costPart = generationCostLabel({ cost, saved });
-    const items = [label, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart];
+    const items = [source, label, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart].filter(Boolean);
     if (failovers > 0) items.push(`failovers: ${failovers}`);
+    if (finishReason === "length") items.push("Output limit reached");
     els.respTelemetryFoot.innerHTML = items.map((x) => `<span>${UI.escapeHTML(x)}</span>`).join("");
 
     latencySamples.push(Math.max(0.5, Number(ms)));
@@ -935,10 +1010,9 @@
 
   async function runParaphraseDemoFromCache() {
     switchTab("playground");
-    const seed = await dispatchChat({ prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
+    const seed = await dispatchChat({ model: simulatorModel, prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
     if (!seed) return;
-    await new Promise((r) => setTimeout(r, 80));
-    await dispatchChat({ prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
+    await dispatchChat({ model: simulatorModel, prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
     switchTab("cache");
   }
   if (els.cacheRunParaphraseBtn) {
@@ -946,22 +1020,29 @@
   }
 
   // Compare Tab
-  async function runCompare(overridePrompt = null) {
+  async function runCompare(overridePrompt = null, { guided = false, signal } = {}) {
     const prompt = (overridePrompt ?? els.arenaPromptInput.value).trim();
     if (!prompt) return null;
     if (overridePrompt !== null) els.arenaPromptInput.value = prompt;
+    const body = { prompt };
+    if (guided) {
+      body.providers = knownProviders.filter(isSimulated).map((p) => p.name);
+    } else if (includeLive?.checked && !includeLive.closest("label").classList.contains("hidden")) {
+      body.providers = knownProviders.map((p) => p.name);
+    }
 
     els.runArenaBtn.disabled = true;
     if (els.compareEmptyState) els.compareEmptyState.classList.add("hidden");
     if (els.compareResultsWrap) els.compareResultsWrap.classList.remove("hidden");
-    els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
+    els.compareTableBody.innerHTML = `<tr><td colspan="4"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
     els.arenaCards.innerHTML = "";
 
     try {
       const res = await fetch("/v1/compare", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ prompt }),
+        signal,
+        body: JSON.stringify(body),
       });
 
       if (res.status === 429) {
@@ -969,7 +1050,7 @@
         try { errJson = await res.json(); } catch {}
         const retrySec = Number(errJson?.error?.retry_after_seconds || res.headers.get("Retry-After") || 0);
         const retryHint = retrySec > 0 ? `Retry in ~${retrySec}s.` : "Please wait a few seconds and retry.";
-        els.compareTableBody.innerHTML = `<tr><td colspan="5"><div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p><div><button type="button" class="btn-subtle-xs" id="retry429CompareBtn">Retry</button></div></div></td></tr>`;
+        els.compareTableBody.innerHTML = `<tr><td colspan="4"><div class="rate-limit-card"><strong>Rate limit reached (HTTP 429)</strong><p>Public demo caps traffic at 20 requests/min (200/day). ${UI.escapeHTML(retryHint)}</p><div><button type="button" class="btn-subtle-xs" id="retry429CompareBtn">Retry</button></div></div></td></tr>`;
         document.getElementById("retry429CompareBtn")?.addEventListener("click", () => runCompare(prompt));
         return null;
       }
@@ -981,31 +1062,33 @@
       if (els.arenaWallTime) els.arenaWallTime.textContent = `Wall time ${UI.formatMs(data.total_wall_ms)}`;
 
       const results = (data.results || []).slice().sort((a, b) => {
-        if (!!a.error !== !!b.error) return a.error ? 1 : -1;
-        return (a.latency_ms || 0) - (b.latency_ms || 0);
+        if (!!a.response !== !!b.response) return a.response ? -1 : 1;
+        if (!!a.skipped !== !!b.skipped) return a.skipped ? 1 : -1;
+        return (a.latency_ms ?? Infinity) - (b.latency_ms ?? Infinity);
       });
-      const winner = results.find((r) => !r.error);
+      const winner = results.find((r) => r.response);
 
       els.compareTableBody.innerHTML = results
         .map((r) => {
-          const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
+          const provider = knownProviders.find((p) => p.name === r.provider);
+          const friendly = provider?.display_name || r.provider;
+          const source = provider ? (isSimulated(provider) ? " · Simulated" : " · Live") : "";
           const isWinner = winner && winner.provider === r.provider;
           const toks = (r.response?.InputTokens || 0) + (r.response?.OutputTokens || 0);
-          const status = r.error
-            ? UI.statusBadgeHTML("error", "Error")
-            : isWinner
-              ? UI.statusBadgeHTML("closed", "Fastest")
-              : UI.statusBadgeHTML("closed", "OK");
+          const status = r.skipped
+            ? UI.statusBadgeHTML("warn", "Skipped")
+            : r.error
+              ? UI.statusBadgeHTML("error", "Error")
+              : UI.statusBadgeHTML("closed", isWinner ? "Fastest" : "OK");
           return `
             <tr>
               <td>
                 <div class="prov-friendly">${UI.escapeHTML(friendly)} ${status}</div>
-                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}</div>
+                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}${source}</div>
               </td>
-              <td class="mono">${r.error ? "—" : UI.formatMs(r.latency_ms)}</td>
-              <td class="mono">${UI.formatMs(r.latency_ms)}</td>
-              <td class="mono">${r.error ? "—" : `${toks} (${Math.round(r.tokens_per_sec || 0)}/s)`}</td>
-              <td class="mono">${r.error ? "—" : UI.formatUSD(r.cost || 0, { perRequest: true })}</td>
+              <td class="mono">${r.skipped ? "—" : UI.formatMs(r.latency_ms)}</td>
+              <td class="mono">${r.response ? `${toks} (${r.tokens_per_sec == null ? "—" : `${Math.round(r.tokens_per_sec)}/s`})` : "—"}</td>
+              <td class="mono">${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</td>
             </tr>`;
         })
         .join("");
@@ -1014,15 +1097,17 @@
         .map((r, idx) => {
           const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
           const isFastest = winner && winner.provider === r.provider;
-          const body = r.error ? `Error: ${r.error}` : r.response?.Text || "";
+          const body = r.skipped || r.error || r.response?.Text || "—";
+          const badge = r.skipped ? "Skipped" : r.error ? "Error" :
+            `${isFastest ? "Fastest · " : ""}${UI.formatMs(r.latency_ms)}`;
           return `
           <details class="arena-out-card" ${idx < 2 ? "open" : ""}>
             <summary class="arena-out-head">
               <strong>${UI.escapeHTML(friendly)}</strong>
-              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${r.error ? "Err" : isFastest ? "Fastest · " + UI.formatMs(r.latency_ms) : UI.formatMs(r.latency_ms)}</span>
+              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${badge}</span>
             </summary>
             <div class="arena-out-body">${UI.escapeHTML(body)}</div>
-            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${UI.formatUSD(r.cost || 0, { perRequest: true })}</div>
+            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</div>
           </details>`;
         })
         .join("");
@@ -1031,7 +1116,7 @@
       return { data, winner, results };
     } catch (err) {
       els.compareTableBody.innerHTML = `
-        <tr><td colspan="5">
+        <tr><td colspan="4">
           <div class="inline-error-card">
             <strong>Comparison failed</strong>
             <p>${UI.escapeHTML(err.message)}</p>
@@ -1095,6 +1180,8 @@
     if (item) {
       item.classList.remove("is-active", "is-done");
       if (state) item.classList.add(state);
+      if (state === "is-active") item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
     }
     const descEl = document.getElementById(`stepDesc${stepNum}`);
     if (descEl && descText) descEl.textContent = descText;
@@ -1111,8 +1198,11 @@
     for (let i = 1; i <= 4; i++) setDemoStepState(i, "");
   }
 
+  let guidedDemoController;
+
   function dismissGuidedDemo() {
     guidedDemoToken++;
+    guidedDemoController?.abort();
     localStorage.setItem("omniroute_demo_done", "1");
     clearHighlights();
     if (els.firstRunCard) els.firstRunCard.classList.add("hidden");
@@ -1120,11 +1210,24 @@
 
   async function runGuidedDemo(fromHero = false) {
     if (guidedDemoRunning) return;
+    if (!knownProviders.length) await refreshStatus();
+    if (guidedDemoRunning) return;
+    if (!knownProviders.some(isSimulated)) {
+      UI.showToast("No simulated provider is available for the walkthrough.", "warn");
+      return;
+    }
+    if (publicDemoMode && els.apiKeyInput?.value.trim()) {
+      UI.showToast("Clear the API key to run the public demo in your session.", "warn");
+      return;
+    }
     guidedDemoRunning = true;
     const runToken = ++guidedDemoToken;
+    guidedDemoController = new AbortController();
+    const { signal } = guidedDemoController;
     let trippedProv = "";
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const beat = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
+    // Give the highlights and measured outcomes time to register between requests.
+    const beat = (ms) => new Promise((resolve) => setTimeout(resolve, reduced ? Math.min(ms, 60) : ms));
 
     openGuidedDemoCard();
     els.startGuidedDemoBtn.disabled = true;
@@ -1133,7 +1236,7 @@
 
     try {
       if (fromHero) {
-        await beat(320);
+        await beat(300);
         if (runToken !== guidedDemoToken) return;
       }
 
@@ -1141,37 +1244,39 @@
       clearHighlights();
       els.playgroundStudioPane?.classList.add("demo-highlight");
       setDemoStepState(1, "is-active", "Streaming initial question...");
-      await beat(180);
+      await beat(220);
       if (runToken !== guidedDemoToken) return;
 
       const r1 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "refresh",
       });
       if (runToken !== guidedDemoToken) return;
       if (!r1 || !r1.prov || r1.prov === "router") throw new Error("The seed request did not report a provider");
       setDemoStepState(1, "is-done", `${r1.label} · ${r1.friendly} · ${UI.formatMs(r1.ms)}`);
-      await beat(620);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
       els.graphCacheNode?.classList.add("demo-highlight");
-      setDemoStepState(2, "is-active", "Recalling paraphrased query...");
-      await beat(180);
+      setDemoStepState(2, "is-active", "Checking the paraphrase against the cache...");
+      await beat(220);
       if (runToken !== guidedDemoToken) return;
 
       const r2 = await dispatchChat({
         prompt: "Which HTTP code is returned when rate limiting / too many requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "",
       });
       if (runToken !== guidedDemoToken) return;
       if (!r2) throw new Error("Step 2 failed");
       setDemoStepState(2, "is-done", `${r2.outcome} · ${UI.formatMs(r2.ms)} · ${generationCostLabel(r2)}`);
-      await beat(640);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
@@ -1179,45 +1284,45 @@
       setDemoStepState(3, "is-active", `Opening circuit on ${r1.friendly}...`);
       trippedProv = r1.prov;
       if (!await toggleCircuit(r1.prov, "trip")) {
-        trippedProv = "";
         throw new Error("Could not open the primary circuit.");
       }
       if (runToken !== guidedDemoToken) return;
-      await beat(560);
+      await beat(500);
       if (runToken !== guidedDemoToken) return;
 
-      setDemoStepState(3, "is-active", "Re-sending query past Open primary...");
+      setDemoStepState(3, "is-active", "Bypassing the cache and routing around the open circuit...");
       const r3 = await dispatchChat({
         prompt: "What HTTP status code means Too Many Requests?",
-        model: "auto",
+        model: simulatorModel,
         stream: true,
+        signal,
         cacheDir: "bypass",
       });
       if (runToken !== guidedDemoToken) return;
       if (!r3) throw new Error("Step 3 failed");
       const relay = r3.failovers > 0 ? `Failover → ${r3.friendly}` : "No failover reported";
       setDemoStepState(3, "is-done", `${relay} · ${UI.formatMs(r3.ms)}`);
-      await beat(700);
+      await beat(650);
       if (runToken !== guidedDemoToken) return;
 
       if (!await toggleCircuit(r1.prov, "reset")) throw new Error("Could not reset the primary circuit.");
       trippedProv = "";
       if (runToken !== guidedDemoToken) return;
-      await beat(260);
+      await beat(300);
       if (runToken !== guidedDemoToken) return;
 
       switchTab("compare");
       clearHighlights();
-      setDemoStepState(4, "is-active", "Racing all active providers...");
-      await beat(220);
+      setDemoStepState(4, "is-active", "Comparing available providers...");
+      await beat(260);
       if (runToken !== guidedDemoToken) return;
 
-      const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.");
+      const r4 = await runCompare("Explain sliding-window circuit breakers in two sentences.", { guided: true, signal });
       if (runToken !== guidedDemoToken) return;
       if (!r4?.winner) throw new Error("No provider completed the comparison.");
       const winName = knownProviders.find((p) => p.name === r4.winner.provider)?.display_name || r4.winner.provider;
       setDemoStepState(4, "is-done", `Fastest: ${winName} (${UI.formatMs(r4.winner?.latency_ms)})`);
-      await beat(420);
+      await beat(430);
       if (runToken !== guidedDemoToken) return;
 
       clearHighlights();
@@ -1228,7 +1333,7 @@
         UI.statCardHTML({ label: "Fastest provider", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
       ].join("");
       els.demoSummaryWrap.classList.remove("hidden");
-      els.firstRunSub.textContent = "All four steps completed. Providers marked Demo use simulated responses.";
+      els.firstRunSub.textContent = "Walkthrough complete. Gateway telemetry comes from the four requests with simulated answers.";
       localStorage.setItem("omniroute_demo_done", "1");
     } catch (err) {
       if (runToken === guidedDemoToken) {
@@ -1239,21 +1344,28 @@
         await toggleCircuit(trippedProv, "reset").catch(() => {});
       }
       clearHighlights();
+      guidedDemoController = null;
       guidedDemoRunning = false;
       els.startGuidedDemoBtn.disabled = false;
-      els.startGuidedDemoBtn.textContent = "Run demo";
+      els.startGuidedDemoBtn.textContent = "Start walkthrough";
     }
   }
 
   if (els.startGuidedDemoBtn) els.startGuidedDemoBtn.addEventListener("click", () => runGuidedDemo(false));
   if (els.skipGuidedDemoBtn) els.skipGuidedDemoBtn.addEventListener("click", dismissGuidedDemo);
-  if (els.tryOwnPromptBtn) {
-    els.tryOwnPromptBtn.addEventListener("click", () => {
-      dismissGuidedDemo();
-      switchTab("playground");
-      els.promptInput?.focus();
-    });
+  function openLivePlayground() {
+    dismissGuidedDemo();
+    switchTab("playground");
+    pickChatModel(keylessModel);
+    if (els.promptInput.value === "What HTTP status code means Too Many Requests?" ||
+        els.promptInput.value === "Which HTTP code is returned when rate limiting / too many requests?") {
+      els.promptInput.value = "";
+      updateCharCounter();
+    }
+    els.promptInput?.focus({ preventScroll: true });
   }
+  els.tryOwnPromptBtn?.addEventListener("click", openLivePlayground);
+  document.getElementById("heroLiveChatBtn")?.addEventListener("click", openLivePlayground);
   if (els.replayDemoBtn) {
     els.replayDemoBtn.addEventListener("click", () => {
       openGuidedDemoCard();
@@ -1804,10 +1916,7 @@ GET ${v1Base}/models`,
     const strip = document.getElementById("publicProofStrip");
     try {
       const res = await fetch("/api/stats/public", { cache: "no-store" });
-      if (!res.ok) {
-        if (strip) strip.classList.add("hidden");
-        return;
-      }
+      if (!res.ok) return;
       const d = await res.json();
       if (d && typeof d.github_stars === "number" && d.github_stars > 0) {
         applyGitHubStars(d.github_stars);
@@ -1819,9 +1928,7 @@ GET ${v1Base}/models`,
         hasTraffic && d.avg_cached_ms !== null && d.avg_cached_ms !== undefined ? UI.formatMs(d.avg_cached_ms) : "—";
       document.getElementById("pubFailovers").textContent = hasTraffic ? UI.formatCount(d.failovers_handled || 0) : "—";
       strip.classList.remove("hidden");
-    } catch {
-      if (strip) strip.classList.add("hidden");
-    }
+    } catch {}
   }
 
   async function fetchGitHubStars() {

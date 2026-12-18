@@ -188,7 +188,12 @@ func (e *UpstreamError) Retryable() bool {
 	switch e.StatusCode {
 	case http.StatusBadRequest:
 		lower := strings.ToLower(e.Body)
-		return strings.Contains(lower, "model") || strings.Contains(lower, "alias") || strings.Contains(lower, "deployment")
+		for _, rejection := range []string{"invalid model", "invalid alias", "unknown model", "unknown alias", "model not found", "deployment not found"} {
+			if strings.HasPrefix(lower, rejection) {
+				return true
+			}
+		}
+		return false
 	case http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		return false
 	default:

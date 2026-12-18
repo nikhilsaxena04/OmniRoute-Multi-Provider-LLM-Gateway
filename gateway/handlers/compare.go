@@ -34,6 +34,7 @@ type ProviderResult struct {
 	Model        string             `json:"model"`
 	Tier         string             `json:"tier,omitempty"`
 	Response     *provider.Response `json:"response,omitempty"`
+	Skipped      string             `json:"skipped,omitempty"`
 	Error        string             `json:"error,omitempty"`
 	Latency      string             `json:"latency"`
 	LatencyMs    float64            `json:"latency_ms"`
@@ -80,6 +81,7 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var sid string
+	var sessionTrips map[string]bool
 	if h.Demo != nil {
 		if h.Demo.IsDemoSessionRequest(r) {
 			if ok, msg, retrySec := h.Demo.CheckDemoRateLimit(r); !ok {
@@ -91,6 +93,7 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			sid = h.Demo.EnsureSession(w, r)
+			sessionTrips = h.Demo.TrippedMap(sid)
 		} else {
 			sid = h.Demo.SessionIDFromRequest(r)
 		}
@@ -108,8 +111,20 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				filtered = append(filtered, p)
 			}
 		}
-		if len(filtered) > 0 {
-			selected = filtered
+		if len(filtered) == 0 {
+			writeJSONError(w, http.StatusBadRequest, "invalid_request_error", "No selected providers are available")
+			return
+		}
+		selected = filtered
+	} else if h.Demo != nil && h.Demo.IsDemoSessionRequest(r) {
+		simulated := make([]provider.Provider, 0, len(selected))
+		for _, p := range selected {
+			if p.Config().IsSimulated() {
+				simulated = append(simulated, p)
+			}
+		}
+		if len(simulated) > 0 {
+			selected = simulated
 		}
 	}
 
@@ -121,6 +136,10 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 
 	for i, p := range selected {
+		if sessionTrips[p.Name()] {
+			results[i] = ProviderResult{Provider: p.Name(), Model: p.Model(), Skipped: "Circuit open in this session"}
+			continue
+		}
 		wg.Add(1)
 		go func(idx int, prov provider.Provider) {
 			defer wg.Done()
@@ -201,6 +220,9 @@ func (h *CompareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Demo != nil {
 		recs := make([]demo.CompareProviderRecord, 0, len(results))
 		for _, res := range results {
+			if res.Skipped != "" {
+				continue
+			}
 			recs = append(recs, demo.CompareProviderRecord{
 				Provider:  res.Provider,
 				Model:     res.Model,

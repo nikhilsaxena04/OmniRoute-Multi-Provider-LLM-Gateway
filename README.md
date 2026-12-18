@@ -67,9 +67,9 @@ cd OmniRoute-Multi-Provider-LLM-Gateway
 make demo   # or `make run` for non-sandboxed local mode
 ```
 
-Open `http://localhost:8787/#console` and click **Run demo**. Providers marked Demo simulate answers and latency. Costs are estimates.
+Open `http://localhost:8787/` and choose **Try live models**. This sends a fresh prompt to anonymous live providers in order: Kilo Gateway, AI Horde, and Pollinations Classic. Queue time and availability vary. If all fail, Playground displays the upstream errors. **Simulated walkthrough** demonstrates the gateway with scripted answers. Costs are estimates. [Branch walkthrough](docs/implementation/live-demo.md)
 
-1. **Refresh** skips the cache read and saves an eligible fresh answer in the background.
+1. **Refresh** skips the cache read and saves the simulated answer before the walkthrough moves to the paraphrase.
 2. **Paraphrase** shows whether the new wording matched. With the local embedder the example scores 0.908, enough for a hit at 0.78 after the write finishes. Raise the slider to 0.98 to see a miss in a new session.
 3. **Circuit test** trips the first provider for your demo session, bypasses the cache and reports whether failover occurred. The demo then resets the circuit.
 4. **Compare** calls the selected providers concurrently and identifies the fastest successful response.

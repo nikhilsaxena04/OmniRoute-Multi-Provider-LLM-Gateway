@@ -14,6 +14,8 @@
 
 **Done when** a forced miss cannot render “L2 hit”, a fabricated 1.00 score or unearned savings. Compare displayed values with the final SSE telemetry. No backend changes.
 
+The [live demo follow-up](live-demo.md) records the guest simulator pool, explicit live calls, and the end-to-end verification steps.
+
 ## R1
 
 ### Make Redis clear respect the partition

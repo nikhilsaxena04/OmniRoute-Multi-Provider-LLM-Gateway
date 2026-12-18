@@ -17,6 +17,23 @@ import (
 
 type sessionTripsKey struct{}
 
+// Virtual model names for an anonymous upstream request and a simulated walkthrough.
+const (
+	KeylessModel   = "omniroute/keyless"
+	SimulatorModel = "omniroute/demo"
+)
+
+func IsKeylessModel(model string) bool {
+	return strings.EqualFold(strings.TrimSpace(model), KeylessModel)
+}
+
+type demoRouteKey struct{}
+
+// WithDemoRouting prefers the built-in demo pool while allowing an explicit provider selection.
+func WithDemoRouting(ctx context.Context) context.Context {
+	return context.WithValue(ctx, demoRouteKey{}, true)
+}
+
 // WithSessionTrips scopes simulated circuit trips to a single request context without mutating global circuits.
 func WithSessionTrips(ctx context.Context, tripped map[string]bool) context.Context {
 	if len(tripped) == 0 {
@@ -255,6 +272,12 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 
 	sessionTrips := SessionTripsFromContext(ctx)
 	reqTarget := strings.TrimSpace(requestedModel)
+	keylessOnly := IsKeylessModel(reqTarget)
+	simulatorOnly := strings.EqualFold(reqTarget, SimulatorModel)
+	if keylessOnly || simulatorOnly {
+		reqTarget = ""
+	}
+	publicDemo := ctx.Value(demoRouteKey{}) == true
 	strategy := r.cfg.Strategy
 	if strategyOverride != "" {
 		strategy = strategyOverride
@@ -282,6 +305,23 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 		reqTarget = ""
 	}
 
+	var pinned string
+	if reqTarget != "" {
+		if _, ok := r.providers[reqTarget]; ok {
+			pinned = reqTarget
+		} else {
+			for name, entry := range r.providers {
+				if strings.EqualFold(entry.Provider.Model(), reqTarget) || strings.EqualFold(name, reqTarget) {
+					pinned = name
+					break
+				}
+			}
+		}
+	}
+	// Explicit live choices in the public UI can fail over to another live
+	// provider, but must never silently return a scripted response.
+	liveOnly := keylessOnly || (publicDemo && pinned != "" && !r.providers[pinned].Provider.Config().IsSimulated())
+
 	// Start from configured priority order and apply strategy sorting before filtering open/tripped circuits,
 	// so bypassed higher-priority providers are counted accurately as failovers.
 	ranked := make([]string, 0, len(r.cfg.Priorities))
@@ -290,8 +330,28 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 		if !ok {
 			continue
 		}
+		cfg := entry.Provider.Config()
+		if (liveOnly && cfg.IsSimulated()) || (simulatorOnly && !cfg.IsSimulated()) {
+			continue
+		}
+		if keylessOnly && (cfg == nil || cfg.RequiresAuth() || cfg.APIKey != "") {
+			continue
+		}
 		metrics.CircuitState.WithLabelValues(name).Set(float64(entry.Circuit.State()))
 		ranked = append(ranked, name)
+	}
+
+	if publicDemo && !liveOnly && !simulatorOnly {
+		simulated := make([]string, 0, len(ranked))
+		for _, name := range ranked {
+			if r.providers[name].Provider.Config().IsSimulated() {
+				simulated = append(simulated, name)
+			}
+		}
+		// A custom demo catalog can still run with live providers only.
+		if len(simulated) > 0 {
+			ranked = simulated
+		}
 	}
 
 	// Apply strategy sorting
@@ -336,32 +396,19 @@ func (r *Router) buildCandidates(ctx context.Context, requestedModel, strategyOv
 		base = append(base, name)
 	}
 
-	// If caller requested a specific provider name or upstream model slug, pin it to index 0.
-	if reqTarget != "" {
-		var pinned string
-		if _, ok := r.providers[reqTarget]; ok {
-			pinned = reqTarget
-		} else {
-			for name, entry := range r.providers {
-				if strings.EqualFold(entry.Provider.Model(), reqTarget) || strings.EqualFold(name, reqTarget) {
-					pinned = name
-					break
+	// A pin takes precedence within the eligible routing pool.
+	if pinned != "" {
+		if !sessionTrips[pinned] && r.providers[pinned].Circuit.CanAttempt() {
+			reordered := []string{pinned}
+			for _, n := range base {
+				if n != pinned {
+					reordered = append(reordered, n)
 				}
 			}
-		}
-		if pinned != "" {
-			if !sessionTrips[pinned] && r.providers[pinned].Circuit.CanAttempt() {
-				reordered := []string{pinned}
-				for _, n := range base {
-					if n != pinned {
-						reordered = append(reordered, n)
-					}
-				}
-				base = reordered
-				bypassedOpen = nil
-			} else if len(base) > 0 {
-				bypassedOpen = []string{pinned}
-			}
+			base = reordered
+			bypassedOpen = nil
+		} else if len(base) > 0 {
+			bypassedOpen = []string{pinned}
 		}
 	}
 
@@ -379,10 +426,14 @@ func recordBypassedFailovers(bypassed []string) int {
 func (r *Router) ExecuteComplete(ctx context.Context, req provider.ChatRequest, strategyOverride string) (*provider.Response, error) {
 	candidates, bypassed := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
-		return nil, fmt.Errorf("all providers unavailable (circuits open)")
+		if IsKeylessModel(req.Model) {
+			return nil, fmt.Errorf("no keyless live providers are available")
+		}
+		return nil, fmt.Errorf("all providers unavailable")
 	}
 
 	var lastErr error
+	var keylessFailures []string
 	failovers := recordBypassedFailovers(bypassed)
 
 	for idx, name := range candidates {
@@ -432,6 +483,9 @@ func (r *Router) ExecuteComplete(ctx context.Context, req provider.ChatRequest, 
 				"error", err.Error(),
 			)
 			lastErr = err
+			if IsKeylessModel(req.Model) {
+				keylessFailures = append(keylessFailures, name+": "+err.Error())
+			}
 			failovers++
 			continue
 		}
@@ -449,6 +503,9 @@ func (r *Router) ExecuteComplete(ctx context.Context, req provider.ChatRequest, 
 		return resp, nil
 	}
 
+	if len(keylessFailures) > 0 {
+		return nil, fmt.Errorf("keyless live providers failed: %s", strings.Join(keylessFailures, "; "))
+	}
 	if lastErr != nil {
 		return nil, fmt.Errorf("all candidate providers failed (last error: %w)", lastErr)
 	}
@@ -517,10 +574,14 @@ func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, st
 
 	candidates, bypassed := r.buildCandidates(ctx, req.Model, strategyOverride)
 	if len(candidates) == 0 {
-		return nil, fmt.Errorf("all providers unavailable (circuits open)")
+		if IsKeylessModel(req.Model) {
+			return nil, fmt.Errorf("no keyless live providers are available")
+		}
+		return nil, fmt.Errorf("all providers unavailable")
 	}
 
 	var lastErr error
+	var keylessFailures []string
 	failovers := recordBypassedFailovers(bypassed)
 
 	for idx, name := range candidates {
@@ -572,6 +633,9 @@ func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, st
 				metrics.FailoversTotal.WithLabelValues(name, "stream_connect_error").Inc()
 				slog.Warn("Stream provider failed before first chunk, failing over", "provider", name, "error", streamErr)
 				lastErr = streamErr
+				if IsKeylessModel(req.Model) {
+					keylessFailures = append(keylessFailures, name+": "+streamErr.Error())
+				}
 				failovers++
 				continue
 			}
@@ -590,6 +654,9 @@ func (r *Router) ExecuteStream(ctx context.Context, req provider.ChatRequest, st
 		}, nil
 	}
 
+	if len(keylessFailures) > 0 {
+		return nil, fmt.Errorf("keyless live providers failed: %s", strings.Join(keylessFailures, "; "))
+	}
 	if lastErr != nil {
 		return nil, fmt.Errorf("all stream providers failed (last error: %w)", lastErr)
 	}

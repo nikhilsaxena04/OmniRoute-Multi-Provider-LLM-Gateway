@@ -98,6 +98,10 @@ func TestOpenAIProvider_RejectsEmptyCompletionAndEmptyStream(t *testing.T) {
 	if !IsRetryableError(model400) {
 		t.Fatalf("expected model/alias 400 to trigger failover")
 	}
+	parameter400 := NewUpstreamError("pollinations_live", http.StatusBadRequest, strings.NewReader(`{"error":{"message":"temperature unsupported by this model"}}`))
+	if IsRetryableError(parameter400) {
+		t.Fatal("a parameter error mentioning the model must not retry")
+	}
 	prompt400 := NewUpstreamError("pollinations_live", http.StatusBadRequest, strings.NewReader(`{"error":{"message":"messages must be non-empty"}}`))
 	if IsRetryableError(prompt400) {
 		t.Fatalf("expected malformed client prompt 400 not to retry")

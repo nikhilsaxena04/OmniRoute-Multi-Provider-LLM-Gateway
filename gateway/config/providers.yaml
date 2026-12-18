@@ -7,14 +7,37 @@
 providers:
   # 1. Zero-login & benchmark models (enabled immediately at startup)
 
+  kilo_live:
+    base_url: "https://ai-gateway.kilo.ai/api/v1"
+    model: "z-ai/glm-5.3:free"
+    type: "openai"
+    auth_required: false
+    tier: "zero-login"
+    rate_limit_rpm: 3
+    reasoning_effort: "low"
+    timeout_seconds: 20
+    initial_response_timeout_ms: 7000
+    description: "Live GLM inference via Kilo Gateway's anonymous free model pool"
+
   pollinations_live:
     base_url: "https://text.pollinations.ai/openai"
     model: "openai"
     type: "openai"
     auth_required: false
     tier: "zero-login"
-    timeout_seconds: 6
+    timeout_seconds: 3
+    initial_response_timeout_ms: 3000
     description: "Live keyless cloud model via Pollinations OpenAI-compatible gateway"
+
+  aihorde_live:
+    base_url: "https://oai.aihorde.net/v1"
+    model: "koboldcpp/Qwen2.5-1.5B-Instruct"
+    type: "openai"
+    auth_required: false
+    tier: "zero-login"
+    timeout_seconds: 20
+    initial_response_timeout_ms: 20000
+    description: "Live Qwen inference on AI Horde volunteer workers. Anonymous queue times vary."
 
   velocity_wafer_8b:
     model: "omni-demo-fast"

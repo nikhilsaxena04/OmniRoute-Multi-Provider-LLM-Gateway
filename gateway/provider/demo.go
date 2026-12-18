@@ -236,14 +236,14 @@ func (p *DemoProvider) synthesizeAnswer(req ChatRequest) string {
 	}
 
 	preview := truncateUTF8(prompt, 96)
-	// Clean conversational fallback when running in keyless demo mode for arbitrary prompts
+	// Label scripted replies to prompts outside the walkthrough examples.
 	switch style {
 	case "concise":
-		return fmt.Sprintf("Demo Fast received %q. No live upstream answered this request (either Pollinations Live is tripped in this session or a demo model was selected), so OmniRoute routed it to the built-in keyless simulator. Restore Pollinations Live or add a provider API key for live open-ended answers.", preview)
+		return fmt.Sprintf("Demo Fast received %q. This is a keyless simulator reply. Choose Try live models for an answer to your question.", preview)
 	case "detailed":
-		return fmt.Sprintf("Demo Reasoner received %q.\n\nThis response comes from OmniRoute's built-in keyless simulator rather than a live model — useful for testing failover, SSE streaming, and semantic caching without API keys. Restore Pollinations Live or configure a provider key in .env to route open-ended questions to a live upstream.", preview)
+		return fmt.Sprintf("Demo Reasoner received %q.\n\nThe keyless simulator demonstrates failover, streaming, and semantic cache behavior. Choose Try live models for an answer to your question.", preview)
 	default:
-		return fmt.Sprintf("Demo Balanced received %q. This reply is served by OmniRoute's built-in keyless simulator so failover, caching, and benchmarks work without API keys — restore Pollinations Live or add a provider key for live answers.", preview)
+		return fmt.Sprintf("Demo Balanced received %q. This is a keyless simulator reply. Choose Try live models for an answer to your question.", preview)
 	}
 }
 

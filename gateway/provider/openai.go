@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/nikhilsaxena04/omni-router/config"
 )
@@ -57,6 +59,9 @@ func (p *OpenAIProvider) buildPayload(req ChatRequest, stream bool) ([]byte, err
 	if len(req.Stop) > 0 {
 		reqBody["stop"] = req.Stop
 	}
+	if p.cfg.ReasoningEffort != "" {
+		reqBody["reasoning_effort"] = p.cfg.ReasoningEffort
+	}
 	return json.Marshal(reqBody)
 }
 
@@ -81,6 +86,11 @@ func (p *OpenAIProvider) applyHeaders(httpReq *http.Request) {
 }
 
 func (p *OpenAIProvider) Complete(ctx context.Context, req ChatRequest) (*Response, error) {
+	if p.cfg.InitialResponseTimeoutMs > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.cfg.InitialResponseTimeoutMs)*time.Millisecond)
+		defer cancel()
+	}
 	bodyData, err := p.buildPayload(req, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
@@ -154,7 +164,24 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req ChatRequest) (*Respon
 	}, nil
 }
 
-func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<- Chunk) error {
+var errFirstTextTimeout = errors.New("timed out waiting for first stream text")
+
+func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<- Chunk) (resultErr error) {
+	var firstTextTimer *time.Timer
+	if p.cfg.InitialResponseTimeoutMs > 0 {
+		attemptCtx, cancel := context.WithCancelCause(ctx)
+		ctx = attemptCtx
+		firstTextTimer = time.AfterFunc(time.Duration(p.cfg.InitialResponseTimeoutMs)*time.Millisecond, func() {
+			cancel(errFirstTextTimeout)
+		})
+		defer func() {
+			firstTextTimer.Stop()
+			if context.Cause(attemptCtx) == errFirstTextTimeout {
+				resultErr = errFirstTextTimeout
+			}
+			cancel(nil)
+		}()
+	}
 	bodyData, err := p.buildPayload(req, true)
 	if err != nil {
 		return fmt.Errorf("failed to marshal request: %w", err)
@@ -231,7 +258,10 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req ChatRequest, out chan<-
 			c.InputTokens = chunk.Usage.PromptTokens
 			c.OutputTokens = chunk.Usage.CompletionTokens
 		}
-		if c.Text != "" {
+		if c.Text != "" && !emittedText {
+			if firstTextTimer != nil && !firstTextTimer.Stop() {
+				return errFirstTextTimeout
+			}
 			emittedText = true
 		}
 		if c.Text != "" || c.InputTokens > 0 || c.OutputTokens > 0 || c.FinishReason != "" {

@@ -1,15 +1,29 @@
 # OmniRoute implementation plan
 
-## Working tree status
+[Live demo implementation and verification](live-demo.md)
 
-C1–C3, D1, R1 and R2 have local implementations. R3–R4 and P1–P3 are future work. Use these checks before handing off a change.
+## Branch status
+
+C1–C3, D1, R1 and R2 are on the feature branch. The guest experience offers keyless live inference and a separate simulator walkthrough. Production stats use a shared Redis hash across builds. R3–R4 and P1–P3 are future work. Use these checks before handing off a change.
 
 | Area | Verified locally | Remaining check |
 |---|---|---|
 | Cache | Local 384-dimensional vectors at 0.78 gave 8/8 exact hits and 5/8 paraphrase hits under the guarded policy. Cosine alone had 6/8 but replayed both wrong answers in separate regressions. | Expand the unseen pairs. The six held-out cases produced five correct rejects and one missed paraphrase. No hit means precision is undefined. |
-| Demo | The UI scripts and real handlers ran together in an emulated DOM with two built-in providers. The guided paraphrase hit at 0.78 and missed at 0.98. | Run the [Playwright check](../../scripts/shots/verify_ui.mjs) on desktop and mobile. |
-| Redis | Command tests cover scoped and global clears, duplicate keys, oversized scan pages and partial errors. The Lua scripts were checked under Lua 5.1 with simulated Redis commands. | Run the two-session test on disposable standalone Redis with Lua enabled. Confirm TTL and concurrent write behavior on the target deployment. |
-| Streams | In-process adapter fixtures cover normal termination rules, malformed events, token limits and unexpected EOF. Router and handler tests cover cancellation, failover, usage, finish reasons and cached data. | Check real provider compatibility before deploying stricter completion checks. |
+| Demo | Playwright passed at 1440×900 and 390×844 in both themes. The simulated walkthrough completed without contacting the live fixture. The HTTP paraphrase hit at 0.78 and missed at 0.98. | Check the deployed build with a fresh browser session. |
+| Redis | The two-session test and public stats batch replay passed on disposable Redis. Command tests cover scoped and global clears, duplicate keys, oversized scan pages and partial errors. | Confirm that Render connects to the database holding the current public counters. |
+| Streams | The full race suite passed. A direct keyless Kilo stream completed, and OmniRoute streamed from AI Horde after receiving a Kilo HTTP 429. Adapter fixtures check malformed events, finish reasons and unexpected EOF. | Availability and completion behavior can vary across free models. Recheck the live path before deployment. |
+
+## What this branch delivers
+
+| Area | What changed and how to review it |
+|---|---|
+| Cache correctness | One prepared identity drives lookup, storage and scoped purge. Candidate checks protect against known false semantic matches before cosine ranking. Run the offline walkthrough to see 8/8 exact replays and 5/8 paraphrase replays. |
+| Provider reliability | Streaming holds each provider's usage until it starts sending text. An unsuccessful attempt cannot inflate the next provider's usage. Truncated or interrupted text stays out of the cache. |
+| Public demo | **Try live models** makes a fresh keyless upstream call. The simulated walkthrough shows real gateway behavior with labeled scripted answers. Compare displays failures and skipped circuits explicitly. |
+| Redis isolation | Clearing one session scans only its own partitions. Both transports share the prepared key, and the integration test verifies that another visitor's cache stays available. |
+| Public counters | Requests served, cached response average, and failovers continue from the same Upstash database. The Render guard protects the startup read, and retry markers protect the totals if a write reply is lost. |
+
+See the [live demo walkthrough](live-demo.md) for changes by commit and the [deploy checklist](../DEPLOYMENT.md#carry-public-counters-across-a-redeploy) before changing the production branch.
 
 ## Start here
 
@@ -56,7 +70,7 @@ Compare → selected adapters concurrently, independent of chat cache and failov
 
 ## Prompt to give another model
 
-Use the repository root as the working directory. Pass the current working tree, including untracked files, to the next model. A clean checkout alone omits local changes.
+Use the repository root as the working directory. Share the current branch and any project diffs needed for the task.
 
 > Implement only **R3** from `docs/implementation/README.md` and its linked section. Read the current code and confirm prerequisites first. Preserve other working-tree edits. Add a focused regression case before changing behavior. Keep the diff limited to the named responsibilities and necessary tests. Preserve existing HTTP, SSE and demo behavior except for explicitly specified changes. Avoid unrelated refactors, new services, paid calls and dependency upgrades. Run the relevant checks below. Report files changed, before/after evidence, test results, unverified cases, compatibility impact and rollback. Leave changes unstaged and uncommitted. Stop after this ID.
 
@@ -83,6 +97,6 @@ go build -o omni-router .
 node ../scripts/shots/verify_ui.mjs
 ```
 
-The restricted environment blocks local listeners used by four existing HTTP tests. Their assertions passed with in-process HTTP transports in a temporary Go test overlay. A normal full run with sockets remains outstanding. No live provider keys are needed for these tests.
+No live provider keys are needed for these tests.
 
 **Release one change at a time.** Retain the previous binary and config. For changed cache formats, version the namespace and let old entries expire. On rollback, keep reuse disabled until old entries have expired or switch to an empty namespace. Never clear unrelated data to roll back a release.

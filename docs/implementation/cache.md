@@ -39,7 +39,7 @@
 |---|---|---|
 | Disabled, bypass, empty or explicitly above temperature limit | No | No |
 | Eligible refresh | No, return BYPASS | Replace on success |
-| History, system or developer messages, or unsupported wording | Exact only | Exact only |
+| History, system or developer messages, or prompts excluded by the semantic guards | Exact only | Exact only |
 | Supported single user question | Enabled tiers | Enabled tiers on complete success |
 
 **Done when** changed case, indentation, settings, instructions, tenant or session cannot reuse a different exact response. Test exact behavior with L2 disabled first. Verify refresh respects disabled and high-temperature policies, long conversations store no vector and both transports share eligible answers. Re-run demo clear and count tests. Expect a cold cache after rollout.
@@ -52,7 +52,7 @@
 
 **Why** — Sorting nearby word pairs discards direction. A threshold change cannot separate two prompts whose vectors coincide.
 
-**Current implementation.** Single user messages pass structural safety guards (excluding negation, conversions, numbers, code and contextual pronouns) plus question-class, unit and aspect checks before cosine ranking. Metrics distinguish ineligible requests from ordinary lookup misses. Finer per-candidate rejection counts remain optional follow-up work.
+**Current implementation.** Single user messages pass structural safety guards (excluding negation, conversions, numbers, code and contextual pronouns) plus question-class, unit and aspect checks before cosine ranking. Recognized question forms retain a matching subject. Other eligible questions enter a general class, with aspect and unit qualifiers when recognized. Those cases can share a class across subjects, so the cosine cutoff and fixtures matter. Metrics distinguish ineligible requests from ordinary lookup misses. Finer per-candidate rejection counts remain optional follow-up work.
 
 1. Start conservatively. Allow L2 only for one user turn. System and developer instructions can make a reply depend on the exact wording, so use exact caching for those requests. Keep exact reuse for longer chats. For code, conversions, calculations, negation or ambiguous numbers, prefer exact-only. For freshness-sensitive or personal answers, allow an explicit full bypass. Apply the same rules when saving.
 2. Before stopword removal, derive a small comparison record with normalized subject and requested fact for supported question families. Require compatible facts and matching protected values. Treat unknown or ambiguous intent as a miss. For example, distinguish a capital’s name from its population. Keep the HTTP paraphrase positive. Never special-case whole test sentences.

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nikhilsaxena04/omni-router/config"
 )
@@ -69,5 +70,33 @@ func TestProviderCompletionBoundaries(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type responseTransport func(*http.Request) (*http.Response, error)
+
+func (transport responseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return transport(req)
+}
+
+func TestOpenAIInitialResponseTimeoutBeforeText(t *testing.T) {
+	p := NewOpenAIProvider(&config.ProviderConfig{
+		BaseURL: "https://fixture.invalid", Model: "test", InitialResponseTimeoutMs: 25,
+	}, "pollinations_live")
+	p.client.Transport = responseTransport(func(req *http.Request) (*http.Response, error) {
+		reader, writer := io.Pipe()
+		go func() {
+			// A role or usage event must leave the first-text timer running.
+			_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n")
+			<-req.Context().Done()
+			_ = writer.CloseWithError(req.Context().Err())
+		}()
+		return &http.Response{StatusCode: http.StatusOK, Body: reader}, nil
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := p.Stream(ctx, ChatRequest{Prompt: "test"}, make(chan Chunk, 4))
+	if err != errFirstTextTimeout || !IsRetryableError(err) {
+		t.Fatalf("expected retryable initial response timeout, got %v", err)
 	}
 }
