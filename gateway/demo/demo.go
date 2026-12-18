@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/nikhilsaxena04/omni-router/resilience"
@@ -225,38 +224,37 @@ type SessionProviderSnapshot struct {
 
 // SessionStatsSnapshot is returned by GET /api/stats.
 type SessionStatsSnapshot struct {
-	DemoMode          bool                      `json:"demo_mode"`
-	SessionScoped     bool                      `json:"session_scoped"`
-	Requests          int64                     `json:"requests"`
-	L1Hits            int64                     `json:"l1_hits"`
-	L2Hits            int64                     `json:"l2_hits"`
-	Misses            int64                     `json:"misses"`
-	HitRate           *float64                  `json:"hit_rate"`
-	AvgCachedMs       *float64                  `json:"avg_cached_ms"`
-	AvgUpstreamMs     *float64                  `json:"avg_upstream_ms"`
-	USDSaved          float64                   `json:"usd_saved"`
-	CacheEntries      int                       `json:"cache_entries"`
-	Providers         []SessionProviderSnapshot `json:"providers"`
-	RecentEvents      []RequestEvent            `json:"recent_events"`
+	DemoMode      bool                      `json:"demo_mode"`
+	SessionScoped bool                      `json:"session_scoped"`
+	Requests      int64                     `json:"requests"`
+	L1Hits        int64                     `json:"l1_hits"`
+	L2Hits        int64                     `json:"l2_hits"`
+	Misses        int64                     `json:"misses"`
+	HitRate       *float64                  `json:"hit_rate"`
+	AvgCachedMs   *float64                  `json:"avg_cached_ms"`
+	AvgUpstreamMs *float64                  `json:"avg_upstream_ms"`
+	USDSaved      float64                   `json:"usd_saved"`
+	CacheEntries  int                       `json:"cache_entries"`
+	Providers     []SessionProviderSnapshot `json:"providers"`
+	RecentEvents  []RequestEvent            `json:"recent_events"`
 }
 
 // Manager coordinates per-visitor demo sandboxes, IP demo limits, and real public aggregates.
 type Manager struct {
 	DemoMode bool
 
-	mu         sync.Mutex
-	sessions   map[string]*Session
-	ipBuckets  map[string]*ipBucket
+	mu        sync.Mutex
+	sessions  map[string]*Session
+	ipBuckets map[string]*ipBucket
 
-	totalRequests       atomic.Int64
-	cachedCount         atomic.Int64
-	cachedLatencyMicros atomic.Int64
-	failoversHandled    atomic.Int64
-
-	statsStore PublicStatsStore
-	pendingMu  sync.Mutex
-	pending    publicStatsSnapshot
-	flushCh    chan struct{}
+	statsStore    PublicStatsStore
+	statsFlushMu  sync.Mutex
+	pendingMu     sync.Mutex
+	totals        publicStatsSnapshot
+	pending       publicStatsSnapshot
+	inFlight      publicStatsBatch
+	nextStatsRead time.Time
+	flushCh       chan struct{}
 }
 
 func NewManager(demoMode bool) *Manager {
@@ -268,29 +266,18 @@ func NewManager(demoMode bool) *Manager {
 }
 
 // AttachStatsStore loads persisted lifetime totals and flushes future increments asynchronously.
-func (m *Manager) AttachStatsStore(store PublicStatsStore) {
+func (m *Manager) AttachStatsStore(store PublicStatsStore) error {
 	if m == nil || store == nil {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if snap, err := store.Load(ctx); err == nil {
-		if snap.RequestsServed > 0 {
-			m.totalRequests.Add(snap.RequestsServed)
-		}
-		if snap.CachedCount > 0 {
-			m.cachedCount.Add(snap.CachedCount)
-		}
-		if snap.CachedLatencyMicros > 0 {
-			m.cachedLatencyMicros.Add(snap.CachedLatencyMicros)
-		}
-		if snap.FailoversHandled > 0 {
-			m.failoversHandled.Add(snap.FailoversHandled)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("Failed to load persisted public stats", "error", err)
+	snap, loadErr := store.Load(ctx)
+	if errors.Is(loadErr, os.ErrNotExist) {
+		loadErr = nil
 	}
 	m.pendingMu.Lock()
+	m.totals.add(snap)
 	m.statsStore = store
 	m.flushCh = make(chan struct{}, 1)
 	m.pendingMu.Unlock()
@@ -298,36 +285,29 @@ func (m *Manager) AttachStatsStore(store PublicStatsStore) {
 	go func() {
 		for range m.flushCh {
 			time.Sleep(300 * time.Millisecond)
-			fctx, fcancel := context.WithTimeout(context.Background(), 4*time.Second)
-			_ = m.FlushStats(fctx)
-			fcancel()
+			for {
+				fctx, fcancel := context.WithTimeout(context.Background(), 4*time.Second)
+				err := m.FlushStats(fctx)
+				fcancel()
+				if err == nil {
+					break
+				}
+				slog.Warn("Failed to persist public stats", "error", err)
+				time.Sleep(15 * time.Second)
+			}
 		}
 	}()
+	return loadErr
 }
 
 func (m *Manager) recordPublicDelta(d publicStatsSnapshot) {
-	m.totalRequests.Add(d.RequestsServed)
-	if d.CachedCount > 0 {
-		m.cachedCount.Add(d.CachedCount)
-		m.cachedLatencyMicros.Add(d.CachedLatencyMicros)
-	}
-	if d.FailoversHandled > 0 {
-		m.failoversHandled.Add(d.FailoversHandled)
-	}
-
 	m.pendingMu.Lock()
-	store := m.statsStore
-	if store == nil {
-		m.pendingMu.Unlock()
-		return
+	m.totals.add(d)
+	if m.statsStore != nil {
+		m.pending.add(d)
 	}
-	m.pending.RequestsServed += d.RequestsServed
-	m.pending.CachedCount += d.CachedCount
-	m.pending.CachedLatencyMicros += d.CachedLatencyMicros
-	m.pending.FailoversHandled += d.FailoversHandled
 	ch := m.flushCh
 	m.pendingMu.Unlock()
-
 	if ch != nil {
 		select {
 		case ch <- struct{}{}:
@@ -336,29 +316,76 @@ func (m *Manager) recordPublicDelta(d publicStatsSnapshot) {
 	}
 }
 
-// FlushStats writes any queued public stat increments to the attached store.
+// FlushStats waits for active writes and then commits a retained batch and any
+// counters queued during its retry. A retry always uses the original batch ID.
 func (m *Manager) FlushStats(ctx context.Context) error {
 	if m == nil {
 		return nil
 	}
-	m.pendingMu.Lock()
-	store := m.statsStore
-	delta := m.pending
-	m.pending = publicStatsSnapshot{}
-	m.pendingMu.Unlock()
-	if store == nil || (delta == publicStatsSnapshot{}) {
-		return nil
-	}
-	err := store.Add(ctx, delta)
-	if err != nil {
+	m.statsFlushMu.Lock()
+	defer m.statsFlushMu.Unlock()
+	for range 2 {
 		m.pendingMu.Lock()
-		m.pending.RequestsServed += delta.RequestsServed
-		m.pending.CachedCount += delta.CachedCount
-		m.pending.CachedLatencyMicros += delta.CachedLatencyMicros
-		m.pending.FailoversHandled += delta.FailoversHandled
+		store := m.statsStore
+		if m.inFlight.id == "" && m.pending != (publicStatsSnapshot{}) {
+			m.inFlight = publicStatsBatch{id: rand.Text(), delta: m.pending}
+			m.pending = publicStatsSnapshot{}
+		}
+		batch := m.inFlight
+		m.pendingMu.Unlock()
+		if store == nil || batch.id == "" {
+			return nil
+		}
+		if err := store.Add(ctx, batch); err != nil {
+			return err
+		}
+		m.pendingMu.Lock()
+		m.inFlight = publicStatsBatch{}
 		m.pendingMu.Unlock()
 	}
-	return err
+	return nil
+}
+
+// RefreshPublicStats reads shared totals in the background while the proof
+// strip is in use. A new instance can pick up the old one's final flush.
+func (m *Manager) RefreshPublicStats() {
+	m.pendingMu.Lock()
+	store := m.statsStore
+	if _, shared := store.(*upstashStatsStore); !shared || time.Now().Before(m.nextStatsRead) {
+		m.pendingMu.Unlock()
+		return
+	}
+	m.nextStatsRead = time.Now().Add(30 * time.Second)
+	m.pendingMu.Unlock()
+
+	go func() {
+		m.statsFlushMu.Lock()
+		defer m.statsFlushMu.Unlock()
+		m.pendingMu.Lock()
+		unconfirmed := m.inFlight.id != ""
+		m.pendingMu.Unlock()
+		if unconfirmed {
+			// The shared snapshot might include the unacknowledged batch.
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		snap, err := store.Load(ctx)
+		if err != nil {
+			slog.Warn("Failed to refresh public stats", "error", err)
+			return
+		}
+		m.pendingMu.Lock()
+		defer m.pendingMu.Unlock()
+		snap.add(m.pending)
+		// A stale read or an empty store must not reset displayed totals.
+		if snap.RequestsServed >= m.totals.RequestsServed &&
+			snap.FailoversHandled >= m.totals.FailoversHandled &&
+			snap.CachedCount >= m.totals.CachedCount &&
+			snap.CachedLatencyMicros >= m.totals.CachedLatencyMicros {
+			m.totals = snap
+		}
+	}()
 }
 
 func isValidSessionID(sid string) bool {
@@ -732,17 +759,18 @@ func (m *Manager) PublicStats() PublicStats {
 	if m == nil {
 		return PublicStats{}
 	}
-	reqs := m.totalRequests.Load()
-	cc := m.cachedCount.Load()
+	m.pendingMu.Lock()
+	snap := m.totals
+	m.pendingMu.Unlock()
 	var avgCached *float64
-	if cc > 0 {
-		v := round2(float64(m.cachedLatencyMicros.Load()) / float64(cc) / 1000.0)
+	if snap.CachedCount > 0 {
+		v := round2(float64(snap.CachedLatencyMicros) / float64(snap.CachedCount) / 1000.0)
 		avgCached = &v
 	}
 	return PublicStats{
-		RequestsServed:   reqs,
+		RequestsServed:   snap.RequestsServed,
 		AvgCachedMs:      avgCached,
-		FailoversHandled: m.failoversHandled.Load(),
+		FailoversHandled: snap.FailoversHandled,
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -117,7 +118,23 @@ func main() {
 	cacheEngine := cache.NewEngine(cfg.Cache)
 	embedder := cache.SelectEmbedder(cfg.Cache.Embedding)
 	demoMgr := demo.NewManager(cfg.DemoMode)
-	demoMgr.AttachStatsStore(demo.NewStatsStoreFromEnv())
+	requireStats := strings.EqualFold(strings.TrimSpace(os.Getenv("REQUIRE_EXISTING_PUBLIC_STATS")), "true")
+	statsStore, err := demo.NewStatsStoreFromEnv(requireStats)
+	if err != nil {
+		slog.Error("Public stats storage configuration failed", "error", err)
+		os.Exit(1)
+	}
+	if err := demoMgr.AttachStatsStore(statsStore); err != nil {
+		if requireStats {
+			slog.Error("Cannot load existing public stats", "error", err)
+			os.Exit(1)
+		}
+		slog.Warn("Failed to load persisted public stats", "error", err)
+	}
+	if requireStats && demoMgr.PublicStats().RequestsServed == 0 {
+		slog.Error("The public stats store has no saved requests. Check that it is the existing deployment's store.")
+		os.Exit(1)
+	}
 	clientLimiter := middleware.NewClientRateLimiter(cfg.Routing.ClientRateLimitRPM, cfg.Routing.ClientBurst)
 
 	supabaseLogger := middleware.NewSupabaseLogger(

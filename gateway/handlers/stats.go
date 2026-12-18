@@ -251,6 +251,7 @@ func (h *PublicStatsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var pub demo.PublicStats
 	if h.Demo != nil {
+		h.Demo.RefreshPublicStats()
 		pub = h.Demo.PublicStats()
 	}
 	resp := map[string]any{
