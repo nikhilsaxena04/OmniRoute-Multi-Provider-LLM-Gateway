@@ -9,7 +9,7 @@ providers:
 
   kilo_live:
     base_url: "https://ai-gateway.kilo.ai/api/v1"
-    model: "z-ai/glm-5.3:free"
+    model: "openrouter/free"
     type: "openai"
     auth_required: false
     tier: "zero-login"
@@ -17,7 +17,7 @@ providers:
     reasoning_effort: "low"
     timeout_seconds: 20
     initial_response_timeout_ms: 7000
-    description: "Live GLM inference via Kilo Gateway's anonymous free model pool"
+    description: "Live keyless free model router via Kilo Gateway"
 
   pollinations_live:
     base_url: "https://text.pollinations.ai/openai"
