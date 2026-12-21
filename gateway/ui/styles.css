@@ -1792,7 +1792,7 @@ kbd {
     padding: 48px 0 36px;
   }
 
-  .console-intro {
+  #console > .console-intro {
     max-width: 1180px;
     margin: 0 auto 0;
     padding: 0 24px;
