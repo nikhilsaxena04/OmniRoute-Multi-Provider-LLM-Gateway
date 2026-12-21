@@ -24,6 +24,7 @@ providers:
     model: "openai"
     type: "openai"
     auth_required: false
+    enabled: false
     tier: "zero-login"
     timeout_seconds: 3
     initial_response_timeout_ms: 3000

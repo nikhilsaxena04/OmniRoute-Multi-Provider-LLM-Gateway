@@ -12,7 +12,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="OmniRoute" />
   <meta property="og:url" content="https://omniroute.cohire.works/" />
-  <meta property="og:title" content="OmniRoute — Built to route past outages" />
+  <meta property="og:title" content="OmniRoute: Built to route past outages" />
   <meta property="og:description" content="Single-binary LLM gateway in Go. One OpenAI-compatible endpoint with circuit-breaker failover, L1/L2 semantic caching, and multi-provider compare." />
   <meta property="og:image" content="https://omniroute.cohire.works/og.png" />
   <meta property="og:image:secure_url" content="https://omniroute.cohire.works/og.png" />
@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="OmniRoute live LLM gateway hero with OpenAI routing trace and semantic cache" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="OmniRoute — Built to route past outages" />
+  <meta name="twitter:title" content="OmniRoute: Built to route past outages" />
   <meta name="twitter:description" content="Single-binary LLM gateway in Go. One OpenAI-compatible endpoint with circuit-breaker failover, L1/L2 semantic caching, and multi-provider compare." />
   <meta name="twitter:image" content="https://omniroute.cohire.works/og.png" />
   <meta name="twitter:image:alt" content="OmniRoute live LLM gateway hero with OpenAI routing trace and semantic cache" />
@@ -53,6 +53,12 @@
       <symbol id="i-cache" viewBox="0 0 24 24">
         <ellipse cx="12" cy="6" rx="9" ry="3.5"/><path d="M3 6v12c0 4.7 18 4.7 18 0V6M3 12c0 4.7 18 4.7 18 0"/>
       </symbol>
+      <symbol id="i-compare" viewBox="0 0 24 24">
+        <path d="M3 8h17m-5-5 5 5-5 5M21 16H4m5-5-5 5 5 5"/>
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>
+      </symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24">
         <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
@@ -73,7 +79,7 @@
   <div id="coldStartBanner" class="cold-start-banner hidden" role="status" aria-live="polite">
     <div class="cold-start-inner">
       <span class="cold-start-dot" aria-hidden="true"></span>
-      <span>Waking the demo server (free tier) &mdash; about 30s</span>
+      <span>Waking the demo server (free tier), about 30s</span>
       <span class="cold-start-bar" aria-hidden="true"><i></i></span>
     </div>
   </div>
@@ -152,11 +158,15 @@
         </h1>
 
         <p class="hero-sub">
-          <span class="desktop-only">One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison &mdash; change one line.</span>
+          <span class="desktop-only">One OpenAI-compatible endpoint for automatic failover, semantic caching, and model comparison. Change one line.</span>
           <span class="mobile-only">One OpenAI-compatible API for failover, semantic caching and model comparison.</span>
         </p>
 
         <div class="hero-cta-row">
+          <a href="#console" class="btn-vermilion hero-primary-cta" data-jump-tab="playground">
+            <span>Open playground</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
           <button type="button" class="cli-copy-pill" id="heroCliCopy"
             data-copy="http://localhost:8787/v1">
             <span class="cli-prompt">+</span>
@@ -234,11 +244,17 @@
                 <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
               </div>
               <span class="win-title">OmniRoute / routing-trace</span>
-              <span class="win-badge-live">Example trace</span>
+              <button type="button" class="win-outage-btn" id="desktopHeroOutageBtn" role="switch" aria-checked="false">
+                <span class="win-outage-dot" aria-hidden="true"></span>
+                <span id="desktopHeroOutageLabel">Simulate outage</span>
+              </button>
             </div>
 
             <div class="hero-graph-stage">
-              <div class="graph-heading">Example routing trace</div>
+              <div class="graph-heading-row">
+                <span class="graph-heading">Example routing trace</span>
+                <span class="win-badge-live" id="desktopHeroStatusBadge">Primary active</span>
+              </div>
               <svg class="hero-routing-svg" viewBox="0 0 600 260" fill="none" xmlns="http://www.w3.org/2000/svg"
                 role="img"
                 aria-label="Example OmniRoute routing topology from OpenAI request through L2 semantic cache to active providers">
@@ -247,15 +263,18 @@
                   <animateMotion dur="1.8s" repeatCount="indefinite" path="M 156 130 L 204 130" />
                 </circle>
 
-                <path d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.4" stroke-opacity="0.8" />
-                <path d="M 358 130 C 392 130, 392 100, 424 100" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.5" />
-                <path d="M 358 130 C 392 130, 392 158, 424 158" stroke="#E85325" stroke-width="1.2" stroke-opacity="0.55" />
-                <path d="M 358 130 C 392 130, 392 216, 424 216" stroke="#22C55E" stroke-width="1.2" stroke-opacity="0.45" />
+                <path class="ht-wire-primary" d="M 358 130 C 392 130, 392 42, 424 42" stroke="#22C55E" stroke-width="1.5" stroke-opacity="0.85" />
+                <path class="ht-wire-backup" d="M 358 130 C 392 130, 392 100, 424 100" stroke="#475569" stroke-width="1.2" stroke-opacity="0.65" />
+                <path d="M 358 130 C 392 130, 392 158, 424 158" stroke="#E85325" stroke-width="1.15" stroke-opacity="0.45" />
+                <path d="M 358 130 C 392 130, 392 216, 424 216" stroke="#475569" stroke-width="1.1" stroke-opacity="0.4" />
 
-                <circle r="2.6" fill="#4ADE80">
+                <circle class="ht-pkt-primary" r="2.8" fill="#4ADE80">
                   <animateMotion dur="2.1s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 42, 424 42" />
                 </circle>
-                <circle r="2.2" fill="#E85325">
+                <circle class="ht-pkt-backup" r="2.8" fill="#4ADE80">
+                  <animateMotion dur="1.9s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 100, 424 100" />
+                </circle>
+                <circle r="2" fill="#E85325" opacity="0.7">
                   <animateMotion dur="2.8s" repeatCount="indefinite" path="M 358 130 C 392 130, 392 158, 424 158" />
                 </circle>
 
@@ -269,36 +288,36 @@
                   <rect width="154" height="64" rx="8" fill="#0F1B15" stroke="#22C55E" stroke-width="1.3" />
                   <circle cx="14" cy="21" r="3.5" fill="#22C55E" />
                   <text x="24" y="24" fill="#ECFDF5" font-family="Space Grotesk, sans-serif" font-size="10.5" font-weight="600">Semantic Cache</text>
-                  <text x="14" y="42" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">Semantic match</text>
+                  <text x="14" y="42" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">L1 exact · L2 cos ≥ 0.78</text>
                   <text x="14" y="54" fill="#86EFAC" font-family="JetBrains Mono, monospace" font-size="8" opacity="0.75">Replay saved answer</text>
                 </g>
 
-                <g transform="translate(424, 20)">
-                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
-                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">openai</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Pollinations · Closed</text>
+                <g class="ht-node-primary" transform="translate(424, 20)">
+                  <rect width="164" height="44" rx="7" fill="#12151C" stroke="#22C55E" stroke-opacity="0.55" />
+                  <circle class="ht-dot-primary" cx="13" cy="17" r="3" fill="#22C55E" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">Primary provider</text>
+                  <text class="ht-sub-primary" id="heroPrimarySub" x="23" y="34" fill="#4ADE80" font-family="JetBrains Mono, monospace" font-size="8.5">Closed · active route</text>
                 </g>
 
-                <g transform="translate(424, 78)">
+                <g class="ht-node-backup" transform="translate(424, 78)">
                   <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
-                  <circle cx="13" cy="17" r="3" fill="#22C55E" />
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-fast</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Demo simulator</text>
+                  <circle class="ht-dot-backup" cx="13" cy="17" r="3" fill="#64748B" />
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">Backup provider</text>
+                  <text class="ht-sub-backup" id="heroBackupSub" x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Standby · failover target</text>
                 </g>
 
                 <g transform="translate(424, 136)">
                   <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
                   <circle cx="13" cy="17" r="3" fill="#22C55E" />
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-balanced</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Demo simulator</text>
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">Demo Fast</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Local simulator</text>
                 </g>
 
                 <g transform="translate(424, 194)">
                   <rect width="164" height="44" rx="7" fill="#12151C" stroke="#2A3240" />
                   <circle cx="13" cy="17" r="3" fill="#22C55E" />
-                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">omni-demo-reasoner</text>
-                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Demo simulator</text>
+                  <text x="23" y="20" fill="#F4F5F7" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">Demo Balanced</text>
+                  <text x="23" y="34" fill="#8A919E" font-family="JetBrains Mono, monospace" font-size="8.5">Local simulator</text>
                 </g>
               </svg>
 
@@ -313,7 +332,7 @@
             </div>
             <div class="cmd-float-rows">
               <div class="cmd-float-row is-focus">
-                <span><strong>Run 30s demo</strong> &middot; 4 live requests</span>
+                <span><strong>Simulated walkthrough</strong> &middot; 4 steps</span>
               </div>
               <div class="cmd-float-row">
                 <span><strong>Demo Fast</strong> &middot; Simulate outage</span>
@@ -566,14 +585,14 @@
       <div>
         <h2>Live Switchboard</h2>
       </div>
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <p>Every action fires real HTTP &amp; SSE requests isolated to your browser session.</p>
-        <button type="button" class="btn-subtle-xs" id="replayDemoBtn">Replay simulated walkthrough</button>
+      <div class="console-intro-right">
+        <p>Isolated HTTP &amp; SSE session.</p>
       </div>
     </div>
 
-    <!-- Desktop Window Frame -->
-    <div class="desktop-app reveal is-visible" id="desktopApp">
+    <div class="console-scroll-runway" id="consoleRunway">
+      <div class="console-sticky-stage" id="consoleStickyStage">
+        <div class="desktop-app reveal is-visible" id="desktopApp">
       <!-- Window Top Bar -->
       <div class="app-titlebar">
         <button class="mobile-only icon-action" id="workspaceBack" type="button" aria-label="Back to home">
@@ -620,27 +639,27 @@
 
           <nav class="sidebar-nav" id="sidebarNav">
             <button type="button" class="snav-item active" data-tab="playground">
-              <span class="snav-ico">&#8862;</span>
+              <span class="snav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-terminal"/></svg></span>
               <span>Playground</span>
               <kbd class="snav-hover-kbd">1</kbd>
             </button>
             <button type="button" class="snav-item" data-tab="compare">
-              <span class="snav-ico">&#8644;</span>
+              <span class="snav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-compare"/></svg></span>
               <span>Compare</span>
               <kbd class="snav-hover-kbd">2</kbd>
             </button>
             <button type="button" class="snav-item" data-tab="cache">
-              <span class="snav-ico">&#9672;</span>
+              <span class="snav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-cache"/></svg></span>
               <span>Cache</span>
               <kbd class="snav-hover-kbd">3</kbd>
             </button>
             <button type="button" class="snav-item" data-tab="providers">
-              <span class="snav-ico">&#9095;</span>
+              <span class="snav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-server"/></svg></span>
               <span>Providers</span>
               <span class="snav-pill" id="sidebarHealthPill">&mdash;</span>
             </button>
             <button type="button" class="snav-item" data-tab="connect">
-              <span class="snav-ico">&lt;/&gt;</span>
+              <span class="snav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-code"/></svg></span>
               <span>Connect</span>
               <kbd class="snav-hover-kbd">5</kbd>
             </button>
@@ -742,6 +761,12 @@
                       <span class="cache-node-pill" id="graphCachePill">Ready</span>
                     </div>
                     <div class="node-sub" id="graphCacheMeta">embedder: local-semantic-384 &middot; &tau;=0.78</div>
+                    <div class="tau-quick-bar desktop-only" id="tauQuickBar" role="group" aria-label="Semantic similarity threshold">
+                      <span class="tau-quick-label">Threshold &tau;</span>
+                      <button type="button" class="tau-pill active" data-tau="0.78">0.78</button>
+                      <button type="button" class="tau-pill" data-tau="0.90">0.90</button>
+                      <button type="button" class="tau-pill" data-tau="0.98">0.98</button>
+                    </div>
                   </div>
 
                   <div class="tree-branches" id="liveProviderGraph">
@@ -875,11 +900,16 @@
                   </div>
                   <div class="resp-card-head">
                     <span class="pane-label">Response</span>
-                    <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
+                    <div class="resp-head-actions">
+                      <button type="button" class="resp-tool-btn desktop-only hidden" id="respHeadersToggle" aria-expanded="false" aria-controls="respHeadersDrawer">Headers</button>
+                      <button type="button" class="resp-tool-btn desktop-only hidden" id="copyCurlBtn">Copy cURL</button>
+                      <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
+                    </div>
                   </div>
                   <div class="resp-card-body" id="chatOutput">
                     <span class="placeholder-txt">Send a prompt above or click <button type="button" class="inline-demo-trigger" id="emptyStateRunDemoBtn">Start the simulated walkthrough</button> to inspect cache and failover traces.</span>
                   </div>
+                  <div class="resp-headers-drawer desktop-only hidden" id="respHeadersDrawer" aria-label="Gateway response headers"></div>
                   <div class="resp-card-foot" id="respTelemetryFoot">
                     <span>Waiting for request</span>
                   </div>
@@ -1103,16 +1133,23 @@
               <h3>Request logs</h3>
               <button type="button" class="icon-action" data-close-sheet aria-label="Close logs"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
             </div>
-            <button type="button" class="logs-drawer-bar" id="logsToggleBtn" aria-expanded="false" aria-controls="logsDrawerBody">
-              <span>Logs <span class="mono" style="color:var(--ink-3);" id="logsCount">(0)</span></span>
-              <span class="mono" style="color:var(--ink-3);" id="logsToggleLabel">Open</span>
-            </button>
+            <div class="logs-drawer-head">
+              <button type="button" class="logs-drawer-bar" id="logsToggleBtn" aria-expanded="false" aria-controls="logsDrawerBody">
+                <span>Logs <span class="mono" style="color:var(--ink-3);" id="logsCount">(0)</span></span>
+                <span class="mono logs-toggle-txt" id="logsToggleLabel">Open</span>
+              </button>
+              <div class="logs-bar-actions desktop-only">
+                <span class="logs-bar-meta">Isolated session</span>
+                <button type="button" class="logs-bar-btn" id="replayDemoBtn">Walkthrough</button>
+              </div>
+            </div>
             <div class="logs-drawer-body" id="logsDrawerBody">
               <div style="color:var(--ink-3);" id="logsEmptyMsg">No requests recorded in this session yet.</div>
               <div id="logsRows"></div>
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
     <nav class="mobile-bottom-bar" aria-label="Mobile console navigation">
@@ -1148,7 +1185,7 @@
           <span class="arch-index">03 / OpenAI wire integration</span>
           <h2>Connect in one line</h2>
         </div>
-        <p class="desktop-only">Use your existing OpenAI client or point Cursor directly at the gateway &mdash; zero wrapper SDKs required.</p>
+        <p class="desktop-only">Use your existing OpenAI client or point Cursor directly at the gateway. No wrapper SDKs required.</p>
           <p class="mobile-only">Keep your OpenAI client. Change the base URL to send requests through OmniRoute.</p>
       </div>
 
@@ -1222,7 +1259,6 @@
           <span class="arch-index">05 / Demo</span>
           <h3 id="launchFilmHeading">See OmniRoute Demo</h3>
         </div>
-        <span class="arch-live-tag">43s &middot; 1080p60 &middot; Sound on</span>
       </div>
 
       <button type="button" class="film-poster-card" id="openFilmPosterBtn" data-open-film aria-label="Play OmniRoute 43-second demo">

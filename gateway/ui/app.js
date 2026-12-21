@@ -78,6 +78,10 @@
     streamToggle: document.getElementById("streamToggle"),
     sendChatBtn: document.getElementById("sendChatBtn"),
     respCacheBadge: document.getElementById("respCacheBadge"),
+    respHeadersToggle: document.getElementById("respHeadersToggle"),
+    respHeadersDrawer: document.getElementById("respHeadersDrawer"),
+    copyCurlBtn: document.getElementById("copyCurlBtn"),
+    tauQuickBar: document.getElementById("tauQuickBar"),
     chatOutput: document.getElementById("chatOutput"),
     respTelemetryFoot: document.getElementById("respTelemetryFoot"),
 
@@ -169,30 +173,119 @@
     btn.addEventListener("click", () => UI.applyTheme(btn.getAttribute("data-set-theme"), true));
   });
 
-  // Unified 60fps damped capsule morph on scroll (from commits 41ab6ce / 1e62070)
+  // Scroll-driven nav morph and sticky console zoom
   const topNavWrap = document.querySelector(".top-nav-wrap");
-  if (topNavWrap) {
-    let navP = 0;
-    let navRaf = null;
-    const getTargetNavP = () => Math.max(0, Math.min(1, window.scrollY / 280));
-    const stepNavMorph = () => {
-      const target = getTargetNavP();
-      navP += (target - navP) * 0.085;
-      if (Math.abs(target - navP) < 0.001) {
-        navP = target;
-        navRaf = null;
-      } else {
-        navRaf = requestAnimationFrame(stepNavMorph);
-      }
-      topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
-    };
-    const onNavScroll = () => {
-      if (!navRaf) navRaf = requestAnimationFrame(stepNavMorph);
-    };
-    window.addEventListener("scroll", onNavScroll, { passive: true });
-    navP = getTargetNavP();
-    topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
+  const consoleSection = document.getElementById("console");
+  const consoleRunway = document.getElementById("consoleRunway");
+  const desktopAppEl = document.getElementById("desktopApp");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smoothstep = (v) => {
+    const t = clamp01(v);
+    return t * t * (3 - 2 * t);
+  };
+
+  let navP = 0;
+  let stageP = 0;
+  let peekP = 0;
+  let cursorNearTop = false;
+  let cinemaRaf = null;
+  let lastCinemaTs = 0;
+
+  function getTargetNavP() {
+    return clamp01(window.scrollY / 280);
   }
+
+  function getTargetStageP() {
+    if (phone.matches || reducedMotion.matches || !consoleRunway) return 0;
+    const rect = consoleRunway.getBoundingClientRect();
+    const vh = window.innerHeight || 900;
+    const pinnedSpan = Math.max(400, rect.height - vh);
+    const enterStart = Math.min(200, vh * 0.22);
+    const enterEnd = -220;
+    const exitStart = -(pinnedSpan - 240);
+    const exitEnd = -(pinnedSpan + Math.min(220, vh * 0.25));
+    const tIn = (enterStart - rect.top) / (enterStart - enterEnd);
+    const tOut = (rect.top - exitEnd) / (exitStart - exitEnd);
+    return Math.min(smoothstep(tIn), smoothstep(tOut));
+  }
+
+  function applyCinemaVars() {
+    if (topNavWrap) {
+      topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
+      const rawVanish = smoothstep((stageP - 0.12) / 0.46);
+      const vanish = rawVanish * (1 - peekP);
+      topNavWrap.style.setProperty("--nav-vanish", vanish.toFixed(4));
+      document.body.classList.toggle("nav-vanished", vanish > 0.65);
+    }
+    if (consoleSection) {
+      consoleSection.style.setProperty("--stage-p", stageP.toFixed(4));
+    }
+    if (desktopAppEl) {
+      desktopAppEl.classList.toggle("is-stage-full", stageP > 0.9985);
+    }
+  }
+
+  function stepScrollCinema(now) {
+    const dt = lastCinemaTs ? Math.min(3, Math.max(0.25, (now - lastCinemaTs) / 16.667)) : 1;
+    lastCinemaTs = now;
+
+    const targetNav = getTargetNavP();
+    const targetStage = getTargetStageP();
+    const targetPeek = cursorNearTop && targetStage > 0.55 ? 1 : 0;
+
+    if (reducedMotion.matches) {
+      navP = targetNav;
+      stageP = 0;
+      peekP = 0;
+    } else {
+      const aNav = 1 - Math.pow(1 - 0.088, dt);
+      const aStage = 1 - Math.pow(1 - 0.105, dt);
+      navP += (targetNav - navP) * aNav;
+      stageP += (targetStage - stageP) * aStage;
+      peekP += (targetPeek - peekP) * aStage;
+    }
+
+    const doneNav = Math.abs(targetNav - navP) < 0.0006;
+    const doneStage = Math.abs(targetStage - stageP) < 0.0006;
+    const donePeek = Math.abs(targetPeek - peekP) < 0.001;
+
+    if (doneNav) navP = targetNav;
+    if (doneStage) stageP = targetStage;
+    if (donePeek) peekP = targetPeek;
+
+    applyCinemaVars();
+
+    if (doneNav && doneStage && donePeek) {
+      cinemaRaf = null;
+      lastCinemaTs = 0;
+    } else {
+      cinemaRaf = requestAnimationFrame(stepScrollCinema);
+    }
+  }
+
+  function scheduleScrollCinema() {
+    if (!cinemaRaf) {
+      lastCinemaTs = 0;
+      cinemaRaf = requestAnimationFrame(stepScrollCinema);
+    }
+  }
+
+  window.addEventListener("scroll", scheduleScrollCinema, { passive: true });
+  window.addEventListener("resize", scheduleScrollCinema, { passive: true });
+  window.addEventListener("mousemove", (e) => {
+    if (phone.matches) return;
+    const near = e.clientY <= 18 || (cursorNearTop && e.clientY <= 68);
+    if (near !== cursorNearTop) {
+      cursorNearTop = near;
+      scheduleScrollCinema();
+    }
+  }, { passive: true });
+
+  navP = getTargetNavP();
+  stageP = getTargetStageP();
+  applyCinemaVars();
 
   // Scroll reveal
   const revealObserver = new IntersectionObserver(
@@ -250,8 +343,14 @@
     btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
   });
   document.querySelectorAll("[data-jump-tab]").forEach((link) => {
-    link.addEventListener("click", () => {
-      if (!phone.matches) switchTab(link.getAttribute("data-jump-tab"));
+    link.addEventListener("click", (e) => {
+      if (phone.matches) return;
+      switchTab(link.getAttribute("data-jump-tab"));
+      if (!reducedMotion.matches && consoleRunway) {
+        e.preventDefault();
+        const plateauY = window.scrollY + consoleRunway.getBoundingClientRect().top + 320;
+        window.scrollTo({ top: Math.max(0, plateauY), behavior: "smooth" });
+      }
     });
   });
 
@@ -280,21 +379,41 @@
       return;
     }
     els.logsEmptyMsg.classList.add("hidden");
+    const maxMs = Math.max(20, ...sessionEvents.slice(0, 40).map((e) => Number(e.latency_ms) || 0));
     els.logsRows.innerHTML = sessionEvents
       .slice(0, 40)
       .map((ev) => {
         const cacheTag = ev.cache || (ev.message ? "event" : "—");
+        const isHit = ev.cache === "EXACT_HIT" || ev.cache === "SEMANTIC_HIT";
         const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
         const statusCls = ev.status >= 400 ? "t-err" : "t-ok";
+        const ms = Number(ev.latency_ms) || 0;
+        const pct = Math.max(4, Math.min(100, Math.round((ms / maxMs) * 100)));
+        const details = [
+          ["Route", ev.route || "—"],
+          ["Provider", ev.provider || "—"],
+          ["Cache", cacheTag + (similarity == null ? "" : ` (cos ${similarity.toFixed(2)})`)],
+          ["Latency", UI.formatMs(ms)],
+          ["Status", String(ev.status || 200)],
+        ];
+        if (ev.failover_count > 0) details.push(["Failovers", String(ev.failover_count)]);
+        if (ev.model) details.push(["Model", ev.model]);
+        if (ev.message) details.push(["Note", ev.message]);
         return `
-          <div class="log-row">
-            <span>${UI.escapeHTML(ev.timestamp || "")}</span>
-            <span class="log-col-hide-sm">${UI.escapeHTML(ev.route || "")}</span>
-            <span>${UI.escapeHTML(ev.provider || "—")}</span>
-            <span>${UI.escapeHTML(cacheTag)}${similarity == null ? "" : ` (${similarity.toFixed(2)})`}</span>
-            <span>${UI.formatMs(ev.latency_ms)}</span>
-            <span class="${statusCls}">${ev.status || 200}</span>
-          </div>`;
+          <details class="log-entry">
+            <summary class="log-row">
+              <span>${UI.escapeHTML(ev.timestamp || "")}</span>
+              <span class="log-col-hide-sm">${UI.escapeHTML(ev.route || "")}</span>
+              <span>${UI.escapeHTML(ev.provider || "—")}</span>
+              <span>${UI.escapeHTML(cacheTag)}${similarity == null ? "" : ` (${similarity.toFixed(2)})`}</span>
+              <span>${UI.formatMs(ev.latency_ms)}</span>
+              <span class="${statusCls}">${ev.status || 200}</span>
+            </summary>
+            <div class="log-detail">
+              <div class="log-timing-bar${isHit ? " is-hit" : ""}" aria-hidden="true"><span style="width:${pct}%"></span></div>
+              <div class="log-detail-chips">${details.map(([k, v]) => `<span>${UI.escapeHTML(k)}: <b>${UI.escapeHTML(v)}</b></span>`).join("")}</div>
+            </div>
+          </details>`;
       })
       .join("");
   }
@@ -547,7 +666,7 @@
     if (els.providersActionNote) {
       if (openProvs.length > 0) {
         const openNames = openProvs.map((p) => p.display_name || p.name).join(", ");
-        els.providersActionNote.innerHTML = `<span class="ok-dot" style="background:var(--amber);"></span> <span><strong>${UI.escapeHTML(openNames)}</strong> Open in your session &mdash; next Playground request fails over automatically.</span>`;
+        els.providersActionNote.innerHTML = `<span class="ok-dot" style="background:var(--amber);"></span> <span><strong>${UI.escapeHTML(openNames)}</strong> Open in your session. The next Playground request will fail over automatically.</span>`;
         els.providersActionNote.classList.remove("hidden");
       } else {
         els.providersActionNote.classList.add("hidden");
@@ -669,11 +788,27 @@
   }
 
   // Cache Threshold & Purge
+  function syncTauUI(rawVal) {
+    const val = parseFloat(rawVal).toFixed(2);
+    if (els.tauSlider) els.tauSlider.value = val;
+    if (els.tauVal) els.tauVal.textContent = val;
+    if (els.graphCacheMeta) els.graphCacheMeta.textContent = `embedder: local-semantic-384 · τ=${val} (live header)`;
+    if (els.tauQuickBar) {
+      els.tauQuickBar.querySelectorAll(".tau-pill").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-tau") === val);
+      });
+    }
+  }
   if (els.tauSlider) {
-    els.tauSlider.addEventListener("input", () => {
-      const val = parseFloat(els.tauSlider.value).toFixed(2);
-      if (els.tauVal) els.tauVal.textContent = val;
-      if (els.graphCacheMeta) els.graphCacheMeta.textContent = `τ=${val} (live via X-OmniRoute-Cache-Threshold)`;
+    els.tauSlider.addEventListener("input", () => syncTauUI(els.tauSlider.value));
+  }
+  if (els.tauQuickBar) {
+    els.tauQuickBar.querySelectorAll(".tau-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.getAttribute("data-tau");
+        syncTauUI(val);
+        UI.showToast(`Threshold τ set to ${val}. Rerun Demo paraphrase to test.`, "success");
+      });
     });
   }
 
@@ -739,18 +874,23 @@
       if (phone.matches) els.chatOutput.textContent = "";
       try {
         if (await toggleCircuit(target, "trip")) {
+          await refreshStatus();
           await dispatchChat({
             model: target,
             prompt,
             preset: els.presetOutageBtn,
             cacheDir: "bypass",
           });
+          if (!phone.matches && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            await new Promise((r) => setTimeout(r, 1100));
+          }
         } else {
           mobile.failTrace("The circuit could not be opened.");
           els.chatOutput.textContent = "Could not open the simulator circuit. Try again.";
         }
       } finally {
         await toggleCircuit(target, "reset");
+        await refreshStatus();
         els.presetOutageBtn.disabled = false;
       }
     });
@@ -898,7 +1038,7 @@
       }
 
       const clientMs = Math.max(0.1, performance.now() - t0);
-      const result = recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason);
+      const result = recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason, { model, stream, tenant, tau });
       mobile.settleTrace(result, tau);
       if (phone.matches && opts.prompt === undefined && els.promptInput.value.trim() === prompt) {
         els.promptInput.value = "";
@@ -920,10 +1060,15 @@
         <div class="inline-error-card">
           <strong>${errorTitle}</strong>
           <p>${UI.escapeHTML(err.message)}</p>
-          <div><button type="button" class="btn-subtle-xs" id="retryChatBtn">Retry</button></div>
+          <div class="inline-error-actions">
+            <button type="button" class="btn-subtle-xs" id="retryChatBtn">Retry</button>
+            ${trySimulated ? '<button type="button" class="btn-subtle-xs" id="desktopTrySimulatedBtn">Try simulated demo</button>' : ""}
+          </div>
         </div>`;
       const retry = document.getElementById("retryChatBtn");
       if (retry) retry.addEventListener("click", () => dispatchChat({ prompt, model, stream, cacheDir }));
+      const simBtn = document.getElementById("desktopTrySimulatedBtn");
+      if (simBtn && trySimulated) simBtn.addEventListener("click", trySimulated);
       els.respTelemetryFoot.innerHTML = `<span>Error &middot; ${UI.escapeHTML(err.message)}</span>`;
       return null;
     } finally {
@@ -956,7 +1101,33 @@
     return result.saved > 0 ? `${cost} · estimated savings ${UI.formatUSD(result.saved, { perRequest: true })}` : cost;
   }
 
-  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive, finishReason) {
+  let lastPlaygroundCurl = "";
+  if (els.respHeadersToggle && els.respHeadersDrawer) {
+    els.respHeadersToggle.addEventListener("click", () => {
+      const open = els.respHeadersDrawer.classList.toggle("hidden");
+      els.respHeadersToggle.setAttribute("aria-expanded", String(!open));
+    });
+  }
+  if (els.copyCurlBtn) {
+    let curlReset;
+    els.copyCurlBtn.addEventListener("click", async () => {
+      if (!lastPlaygroundCurl) return;
+      const ok = await UI.copyText(lastPlaygroundCurl);
+      if (!ok) {
+        UI.showToast("Could not copy cURL command.", "warn");
+        return;
+      }
+      clearTimeout(curlReset);
+      els.copyCurlBtn.classList.add("copied");
+      els.copyCurlBtn.textContent = "Copied ✓";
+      curlReset = setTimeout(() => {
+        els.copyCurlBtn.classList.remove("copied");
+        els.copyCurlBtn.textContent = "Copy cURL";
+      }, 1400);
+    });
+  }
+
+  function recordDispatchTelemetry(prompt, meta, headers, clientMs, directive, finishReason, reqMeta = {}) {
     const cacheState = meta?.cache || headers.get("X-OmniRoute-Cache");
     const prov = meta?.provider || headers.get("X-OmniRoute-Provider") || "router";
     const mod = meta?.model || headers.get("X-OmniRoute-Model") || "";
@@ -969,6 +1140,56 @@
     const isHit = cacheState === "EXACT_HIT" || cacheState === "SEMANTIC_HIT";
 
     lastRoutedProvider = prov;
+
+    if (els.respHeadersDrawer && els.respHeadersToggle && els.copyCurlBtn) {
+      const wireRows = [
+        ["X-OmniRoute-Cache", cacheState || "—", isHit],
+        ["X-OmniRoute-Provider", prov, false],
+        ["X-OmniRoute-Model", mod || "—", false],
+        ["X-OmniRoute-Latency-Ms", serverMs != null ? serverMs.toFixed(2) : ms.toFixed(1), isHit],
+        ["X-OmniRoute-Failover-Count", String(failovers), false],
+      ];
+      if (sim != null) wireRows.push(["X-OmniRoute-Cache-Similarity", sim.toFixed(4), isHit]);
+      if (cost != null) wireRows.push(["X-OmniRoute-Cost-USD", cost.toFixed(6), false]);
+      if (saved > 0) wireRows.push(["X-OmniRoute-Cost-Saved-USD", saved.toFixed(6), true]);
+      els.respHeadersDrawer.innerHTML = wireRows
+        .map(([k, v, g]) => `<div class="resp-hdr-row"><span class="resp-hdr-k">${UI.escapeHTML(k)}:</span><span class="resp-hdr-v${g ? " is-green" : ""}">${UI.escapeHTML(v)}</span></div>`)
+        .join("");
+      els.respHeadersToggle.classList.remove("hidden");
+      els.copyCurlBtn.classList.remove("hidden");
+
+      const sq = (s) => String(s).replace(/'/g, "'\\''");
+      const bodyJson = JSON.stringify({
+        model: reqMeta.model || "auto",
+        stream: reqMeta.stream !== false,
+        messages: [{ role: "user", content: prompt }],
+      });
+      const hdrParts = [
+        `-H 'Content-Type: application/json'`,
+        `-H 'X-OmniRoute-Tenant: ${sq(reqMeta.tenant || "demo-workspace")}'`,
+        `-H 'X-OmniRoute-Cache-Threshold: ${sq(reqMeta.tau || "0.78")}'`,
+      ];
+      if (directive) hdrParts.push(`-H 'X-OmniRoute-Cache: ${sq(directive)}'`);
+      lastPlaygroundCurl = `curl -iN '${v1Base}/chat/completions' \\\n  ${hdrParts.join(" \\\n  ")} \\\n  -d '${sq(bodyJson)}'`;
+    }
+
+    if (els.graphCacheNode) {
+      els.graphCacheNode.classList.remove("is-pulse-hit");
+      if (isHit) {
+        void els.graphCacheNode.offsetWidth;
+        els.graphCacheNode.classList.add("is-pulse-hit");
+      }
+    }
+    if (!isHit && els.liveProviderGraph) {
+      requestAnimationFrame(() => {
+        const activeRow = els.liveProviderGraph.querySelector(".prov-branch-row.is-active-route");
+        if (activeRow) {
+          activeRow.classList.remove("is-pulse-route");
+          void activeRow.offsetWidth;
+          activeRow.classList.add("is-pulse-route");
+        }
+      });
+    }
 
     const label = cacheOutcomeLabel(cacheState, directive);
     const score = cacheState === "SEMANTIC_HIT" && sim != null ? `cos ${sim.toFixed(2)}` : "";
@@ -987,11 +1208,18 @@
     if (els.graphCachePill) {
       els.graphCachePill.textContent = `${outcome} → ${friendly}`;
     }
-    const costPart = generationCostLabel({ cost, saved });
-    const items = [source, label, `${friendly}${mod ? ` (${mod})` : ""}`, UI.formatMs(ms), costPart].filter(Boolean);
-    if (failovers > 0) items.push(`failovers: ${failovers}`);
-    if (finishReason === "length") items.push("Output limit reached");
-    els.respTelemetryFoot.innerHTML = items.map((x) => `<span>${UI.escapeHTML(x)}</span>`).join("");
+    const costText = cost == null ? "—" : UI.formatUSD(cost, { perRequest: true });
+    const chips = [
+      ["Source", source || label, isHit],
+      ["Provider", `${friendly}${mod ? ` · ${mod}` : ""}`, false],
+      ["Latency", UI.formatMs(ms), isHit],
+      ["Cost", saved > 0 ? `${costText} (saved ${UI.formatUSD(saved, { perRequest: true })})` : costText, saved > 0],
+    ];
+    if (failovers > 0) chips.push(["Failovers", String(failovers), false]);
+    if (finishReason === "length") chips.push(["Status", "Output limit reached", false]);
+    els.respTelemetryFoot.innerHTML = chips
+      .map(([k, v, green]) => `<span class="tele-chip"><span class="tele-chip-k">${UI.escapeHTML(k)}</span><span class="tele-chip-v${green ? " is-green" : ""}">${UI.escapeHTML(v)}</span></span>`)
+      .join("");
 
     latencySamples.push(Math.max(0.5, Number(ms)));
     // The SSE event may arrive before or after this response. Sample each completion once.
@@ -1142,8 +1370,10 @@
         .map((r) => {
           const provider = knownProviders.find((p) => p.name === r.provider);
           const friendly = provider?.display_name || r.provider;
-          const source = provider ? (isSimulated(provider) ? " · Simulated" : " · Live") : "";
+          const live = provider ? !isSimulated(provider) : false;
+          const modeBadge = provider ? `<span class="mode-tag${live ? " is-live" : ""}">${live ? "Live" : "Simulated"}</span>` : "";
           const isWinner = winner && winner.provider === r.provider;
+          const barWidth = r.response && slowestMs > 0 ? Math.max(8, Math.round((100 * r.latency_ms) / slowestMs)) : 0;
           const toks = (r.response?.InputTokens || 0) + (r.response?.OutputTokens || 0);
           const status = r.skipped
             ? UI.statusBadgeHTML("warn", "Skipped")
@@ -1154,9 +1384,14 @@
             <tr>
               <td>
                 <div class="prov-friendly">${UI.escapeHTML(friendly)} ${status}</div>
-                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}${source}</div>
+                <div class="prov-model-sub">${UI.escapeHTML(r.model || "")}${modeBadge}</div>
               </td>
-              <td class="mono">${r.skipped ? "—" : UI.formatMs(r.latency_ms)}</td>
+              <td class="mono">
+                <div class="desktop-race-cell">
+                  <span>${r.skipped ? "—" : UI.formatMs(r.latency_ms)}</span>
+                  ${barWidth > 0 ? `<span class="desktop-race-track${isWinner ? " is-fastest" : ""}" aria-hidden="true"><span style="width:${barWidth}%"></span></span>` : ""}
+                </div>
+              </td>
               <td class="mono">${r.response ? `${toks} (${r.tokens_per_sec == null ? "—" : `${Math.round(r.tokens_per_sec)}/s`})` : "—"}</td>
               <td class="mono">${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</td>
             </tr>`;
@@ -1189,7 +1424,10 @@
               <span class="mobile-only race-model">${UI.escapeHTML(r.model || "")}<span>${mode}</span></span>
             </summary>
             <div class="arena-out-body">${UI.escapeHTML(body)}</div>
-            <div class="arena-out-foot desktop-only">${UI.escapeHTML(r.model || "")} &middot; ${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</div>
+            <div class="arena-out-foot desktop-only">
+              <span>${UI.escapeHTML(r.model || "")}${mode ? `<span class="mode-tag${mode === "Live" ? " is-live" : ""}">${mode}</span>` : ""}</span>
+              <span>${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</span>
+            </div>
             ${metrics ? `<div class="mobile-only race-metrics">${UI.escapeHTML(metrics)}</div>` : ""}
           </details>`;
         })
@@ -2161,6 +2399,24 @@ GET ${v1Base}/models`,
     });
   }
 
+  function initDesktopHeroTrace() {
+    const scene = document.getElementById("tiltScene");
+    const btn = document.getElementById("desktopHeroOutageBtn");
+    if (!scene || !btn) return;
+    const badge = document.getElementById("desktopHeroStatusBadge");
+    const label = document.getElementById("desktopHeroOutageLabel");
+    const primarySub = document.getElementById("heroPrimarySub");
+    const backupSub = document.getElementById("heroBackupSub");
+    btn.addEventListener("click", () => {
+      const outage = scene.classList.toggle("is-hero-outage");
+      btn.setAttribute("aria-checked", String(outage));
+      if (label) label.textContent = outage ? "Restore primary" : "Simulate outage";
+      if (badge) badge.textContent = outage ? "Failover · Backup active" : "Primary active";
+      if (primarySub) primarySub.textContent = outage ? "Open · 429 rate limited" : "Closed · active route";
+      if (backupSub) backupSub.textContent = outage ? "Rerouted · 200 OK" : "Standby · failover target";
+    });
+  }
+
   // Boot
   mobile.init({
     switchTab,
@@ -2173,6 +2429,7 @@ GET ${v1Base}/models`,
     closeFilm: closeFilmModal,
   });
   renderSnippet("python");
+  initDesktopHeroTrace();
   initLaunchFilmModal();
   initCachePipelineViz();
   initCustomCursor();

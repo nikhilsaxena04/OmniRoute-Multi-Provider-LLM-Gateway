@@ -123,7 +123,7 @@ func TestOGImageAndIndexMetadata(t *testing.T) {
 	}
 	html := idxRec.Body.String()
 	for _, want := range []string{
-		`property="og:title" content="OmniRoute — Built to route past outages"`,
+		`property="og:title" content="OmniRoute: Built to route past outages"`,
 		`property="og:image" content="https://omniroute.cohire.works/og.png"`,
 		`property="og:image:width" content="1200"`,
 		`property="og:image:height" content="630"`,
