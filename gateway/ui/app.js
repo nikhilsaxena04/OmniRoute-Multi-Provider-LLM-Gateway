@@ -1947,9 +1947,9 @@ GET ${v1Base}/models`,
     } catch {}
   }
 
-  // Launch film theater lightbox (zero video bytes fetched until opened)
+  // Demo video theater lightbox (zero video bytes fetched until opened)
   const DEFAULT_DEMO_VIDEO_URL =
-    "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/latest/download/omniroute-demo-web.mp4";
+    "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/download/demo-media-v2/omniroute-demo-web.mp4";
   const filmModal = document.getElementById("filmModal");
   const filmModalStage = document.getElementById("filmModalStage");
   const closeFilmModalBtn = document.getElementById("closeFilmModalBtn");
@@ -1986,14 +1986,35 @@ GET ${v1Base}/models`,
     filmReturnFocusEl = triggerEl || document.activeElement;
     filmModalStage.innerHTML = "";
 
+    const videoURL = resolveDemoVideoURL();
+    const statusPill = document.createElement("div");
+    statusPill.className = "film-modal-status";
+    statusPill.textContent = "Loading video…";
+
     const video = document.createElement("video");
     video.className = "film-modal-video";
     video.controls = true;
     video.playsInline = true;
+    video.preload = "auto";
     video.setAttribute("playsinline", "");
     video.poster = "/omniroute-poster.webp";
-    video.src = resolveDemoVideoURL();
+
+    const source = document.createElement("source");
+    source.src = videoURL;
+    source.type = "video/mp4";
+    video.appendChild(source);
+
+    const hideStatus = () => {
+      if (statusPill.parentNode) statusPill.remove();
+    };
+    video.addEventListener("canplay", hideStatus, { once: true });
+    video.addEventListener("playing", hideStatus, { once: true });
+    video.addEventListener("error", () => {
+      statusPill.innerHTML = `Unable to stream inline. <a href="${UI.escapeHTML(videoURL)}" target="_blank" rel="noopener">Open MP4 directly &#8599;</a>`;
+    }, { once: true });
+
     filmModalStage.appendChild(video);
+    filmModalStage.appendChild(statusPill);
 
     filmModal.classList.remove("hidden");
     document.body.style.overflow = "hidden";

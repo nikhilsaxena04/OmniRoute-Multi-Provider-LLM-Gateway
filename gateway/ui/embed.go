@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// DefaultDemoVideoURL is the hosted web-optimized launch film URL (never embedded in the Go binary).
-// TODO: Replace with your final Cloudflare R2 public bucket URL or GitHub Release asset URL once dist/media/omniroute-demo-web.mp4 is uploaded.
-const DefaultDemoVideoURL = "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/latest/download/omniroute-demo-web.mp4"
+// DefaultDemoVideoURL is the hosted web-optimized demo video URL (never embedded in the Go binary).
+// Override at runtime via OMNIROUTE_DEMO_VIDEO_URL (e.g. a Cloudflare R2 public bucket URL).
+const DefaultDemoVideoURL = "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/download/demo-media-v2/omniroute-demo-web.mp4"
 
 // DemoVideoURL returns the configured OMNIROUTE_DEMO_VIDEO_URL or falls back to DefaultDemoVideoURL.
 func DemoVideoURL() string {
