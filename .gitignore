@@ -77,6 +77,7 @@ test-results/
 node_modules/
 scripts/shots/package-lock.json
 dist/
+dist/media/*.mp4
 build/
 
 # Private study notes and drafts

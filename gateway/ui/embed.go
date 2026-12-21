@@ -3,13 +3,27 @@ package ui
 import (
 	"bytes"
 	"embed"
+	"html"
 	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
 
-//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg og.png
+// DefaultDemoVideoURL is the hosted web-optimized launch film URL (never embedded in the Go binary).
+// TODO: Replace with your final Cloudflare R2 public bucket URL or GitHub Release asset URL once dist/media/omniroute-demo-web.mp4 is uploaded.
+const DefaultDemoVideoURL = "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/latest/download/omniroute-demo-web.mp4"
+
+// DemoVideoURL returns the configured OMNIROUTE_DEMO_VIDEO_URL or falls back to DefaultDemoVideoURL.
+func DemoVideoURL() string {
+	if v := strings.TrimSpace(os.Getenv("OMNIROUTE_DEMO_VIDEO_URL")); v != "" {
+		return v
+	}
+	return DefaultDemoVideoURL
+}
+
+//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg og.png omniroute-poster.webp
 var assets embed.FS
 
 func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl string) http.Handler {
@@ -76,6 +90,11 @@ func OGImageHandler() http.Handler {
 	return serveEmbeddedFile("og.png", "image/png", "", "public, max-age=86400")
 }
 
+// PosterImageHandler serves the static 1280x720 WebP poster frame for the launch film card.
+func PosterImageHandler() http.Handler {
+	return serveEmbeddedFile("omniroute-poster.webp", "image/webp", "", "public, max-age=86400")
+}
+
 // Handler serves the embedded zero-dependency OmniRoute Switchboard UI at / and /ui/*.
 func Handler() http.Handler {
 	sub, err := fs.Sub(assets, ".")
@@ -90,6 +109,7 @@ func Handler() http.Handler {
 	icoHandler := FaviconHandler()
 	svgHandler := FaviconSVGHandler()
 	ogHandler := OGImageHandler()
+	posterHandler := PosterImageHandler()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -121,6 +141,9 @@ func Handler() http.Handler {
 		case "/og.png":
 			ogHandler.ServeHTTP(w, r)
 			return
+		case "/omniroute-poster.webp":
+			posterHandler.ServeHTTP(w, r)
+			return
 		}
 
 		// Serve index.html cleanly for root without redirect loops
@@ -130,11 +153,12 @@ func Handler() http.Handler {
 				http.Error(w, "UI asset missing", http.StatusInternalServerError)
 				return
 			}
+			rendered := bytes.ReplaceAll(data, []byte("__OMNIROUTE_DEMO_VIDEO_URL__"), []byte(html.EscapeString(DemoVideoURL())))
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 			w.Header().Set("Pragma", "no-cache")
 			w.Header().Set("Expires", "0")
-			_, _ = w.Write(data)
+			_, _ = w.Write(rendered)
 			return
 		}
 

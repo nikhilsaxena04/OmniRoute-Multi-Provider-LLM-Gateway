@@ -1947,8 +1947,90 @@ GET ${v1Base}/models`,
     } catch {}
   }
 
+  // Launch film theater lightbox (zero video bytes fetched until opened)
+  const DEFAULT_DEMO_VIDEO_URL =
+    "https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway/releases/latest/download/omniroute-demo-web.mp4";
+  const filmModal = document.getElementById("filmModal");
+  const filmModalStage = document.getElementById("filmModalStage");
+  const closeFilmModalBtn = document.getElementById("closeFilmModalBtn");
+  let filmReturnFocusEl = null;
+
+  function resolveDemoVideoURL() {
+    const meta = document.querySelector('meta[name="omniroute-demo-video-url"]');
+    const val = meta ? (meta.getAttribute("content") || "").trim() : "";
+    if (val && val !== "__OMNIROUTE_DEMO_VIDEO_URL__") return val;
+    return DEFAULT_DEMO_VIDEO_URL;
+  }
+
+  function closeFilmModal() {
+    if (!filmModal || filmModal.classList.contains("hidden")) return;
+    if (filmModalStage) {
+      const vid = filmModalStage.querySelector("video");
+      if (vid) {
+        try { vid.pause(); } catch {}
+        vid.removeAttribute("src");
+        try { vid.load(); } catch {}
+      }
+      filmModalStage.innerHTML = "";
+    }
+    filmModal.classList.add("hidden");
+    document.body.style.overflow = "";
+    if (filmReturnFocusEl && typeof filmReturnFocusEl.focus === "function") {
+      filmReturnFocusEl.focus();
+    }
+    filmReturnFocusEl = null;
+  }
+
+  function openFilmModal(triggerEl) {
+    if (!filmModal || !filmModalStage) return;
+    filmReturnFocusEl = triggerEl || document.activeElement;
+    filmModalStage.innerHTML = "";
+
+    const video = document.createElement("video");
+    video.className = "film-modal-video";
+    video.controls = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.poster = "/omniroute-poster.webp";
+    video.src = resolveDemoVideoURL();
+    filmModalStage.appendChild(video);
+
+    filmModal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    if (closeFilmModalBtn) closeFilmModalBtn.focus();
+
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {});
+    }
+  }
+
+  function initLaunchFilmModal() {
+    document.querySelectorAll("[data-open-film]").forEach((trigger) => {
+      trigger.addEventListener("click", (e) => {
+        e.preventDefault();
+        openFilmModal(trigger);
+      });
+    });
+    if (closeFilmModalBtn) {
+      closeFilmModalBtn.addEventListener("click", closeFilmModal);
+    }
+    if (filmModal) {
+      filmModal.addEventListener("click", (e) => {
+        if (e.target === filmModal) closeFilmModal();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && filmModal && !filmModal.classList.contains("hidden")) {
+        e.preventDefault();
+        closeFilmModal();
+      }
+    });
+  }
+
   // Boot
   renderSnippet("python");
+  initLaunchFilmModal();
   initCachePipelineViz();
   initCustomCursor();
   checkHealthAndColdStart();

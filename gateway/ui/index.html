@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080a" id="metaThemeColor" />
+  <meta name="omniroute-demo-video-url" content="__OMNIROUTE_DEMO_VIDEO_URL__" />
   <title>OmniRoute</title>
   <meta name="description" content="Single-binary LLM gateway in Go. One OpenAI-compatible endpoint with circuit-breaker failover, L1/L2 semantic caching, and multi-provider compare." />
   <link rel="canonical" href="https://omniroute.cohire.works/" />
@@ -31,7 +32,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/styles.css?v=61" />
+  <link rel="stylesheet" href="/ui/styles.css?v=62" />
 </head>
 
 <body>
@@ -75,6 +76,7 @@
         <a href="#console" data-jump-tab="compare">Compare</a>
         <a href="#landing-code">Connect</a>
         <a href="/product-guide" target="_blank" rel="noopener">Product Guide &#8599;</a>
+        <a href="#launch-film" data-open-film>Film</a>
       </nav>
 
       <div class="nav-actions">
@@ -1050,6 +1052,28 @@
     </div>
   </section>
 
+  <!-- Launch Film Poster Section -->
+  <section class="launch-film-section" id="launch-film" aria-labelledby="launchFilmHeading">
+    <div class="launch-film-wrap">
+      <div class="launch-film-head">
+        <div>
+          <span class="arch-index">05 / Launch film</span>
+          <h3 id="launchFilmHeading">See OmniRoute in 43 seconds</h3>
+        </div>
+        <span class="arch-live-tag">1080p60 &middot; Sound on</span>
+      </div>
+
+      <button type="button" class="film-poster-card" id="openFilmPosterBtn" data-open-film aria-label="Play OmniRoute 43-second product film">
+        <img src="/omniroute-poster.webp" loading="lazy" decoding="async" alt="OmniRoute 43-second product film" class="film-poster-img" />
+        <span class="film-poster-scrim" aria-hidden="true"></span>
+        <span class="film-play-pill">
+          <span class="film-play-icon" aria-hidden="true">&#9654;</span>
+          <span>Watch 43s film</span>
+        </span>
+      </button>
+    </div>
+  </section>
+
   <!-- Minimal Center-Aligned Editorial Footer -->
   <footer class="site-footer">
     <div class="footer-frame">
@@ -1138,6 +1162,17 @@
     </div>
   </div>
 
+  <!-- Launch Film Theater Lightbox Modal -->
+  <div class="film-modal-backdrop hidden" id="filmModal" role="dialog" aria-modal="true" aria-label="OmniRoute launch film">
+    <div class="film-modal-dialog">
+      <div class="film-modal-bar">
+        <span class="film-modal-title">OmniRoute &middot; Launch film (0:43)</span>
+        <button type="button" class="film-modal-close" id="closeFilmModalBtn" aria-label="Close launch film">&times;</button>
+      </div>
+      <div class="film-modal-stage" id="filmModalStage"></div>
+    </div>
+  </div>
+
   <!-- Bespoke Machined SVG Pointer (Desktop Fine-Pointer Only) -->
   <div class="omni-pointer" id="omniPointer" aria-hidden="true">
     <svg class="ptr-arrow" width="20" height="22" viewBox="0 0 20 22" fill="none">
@@ -1151,9 +1186,9 @@
     <span class="ptr-hud" id="omniPointerHud"></span>
   </div>
 
-  <script src="/ui/ui_kit.js?v=61"></script>
-  <script src="/ui/bg_cinema.js?v=61"></script>
-  <script src="/ui/app.js?v=61"></script>
+  <script src="/ui/ui_kit.js?v=62"></script>
+  <script src="/ui/bg_cinema.js?v=62"></script>
+  <script src="/ui/app.js?v=62"></script>
 </body>
 
 </html>

@@ -128,9 +128,41 @@ func TestOGImageAndIndexMetadata(t *testing.T) {
 		`property="og:image:width" content="1200"`,
 		`property="og:image:height" content="630"`,
 		`name="twitter:card" content="summary_large_image"`,
+		`href="/product-guide"`,
+		`/omniroute-poster.webp`,
+		`id="filmModal"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("expected index.html to contain %q", want)
 		}
+	}
+}
+
+func TestLaunchFilmPosterAndConfigInjection(t *testing.T) {
+	posterRec := httptest.NewRecorder()
+	PosterImageHandler().ServeHTTP(posterRec, httptest.NewRequest(http.MethodGet, "/omniroute-poster.webp", nil))
+	if posterRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /omniroute-poster.webp, got %d", posterRec.Code)
+	}
+	if ct := posterRec.Header().Get("Content-Type"); ct != "image/webp" {
+		t.Fatalf("expected image/webp for /omniroute-poster.webp, got %q", ct)
+	}
+	b := posterRec.Body.Bytes()
+	if len(b) < 12 || !bytes.Equal(b[:4], []byte("RIFF")) || !bytes.Equal(b[8:12], []byte("WEBP")) {
+		t.Fatalf("expected valid WebP header in /omniroute-poster.webp")
+	}
+
+	// Ensure no MP4 is embedded in the Go binary
+	if _, err := assets.ReadFile("omniroute-demo-web.mp4"); err == nil {
+		t.Fatalf("omniroute-demo-web.mp4 must not be embedded in gateway/ui")
+	}
+
+	// Verify OMNIROUTE_DEMO_VIDEO_URL injection
+	customURL := "https://cdn.example.com/media/omniroute-demo-web.mp4"
+	t.Setenv("OMNIROUTE_DEMO_VIDEO_URL", customURL)
+	idxRec := httptest.NewRecorder()
+	Handler().ServeHTTP(idxRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if !strings.Contains(idxRec.Body.String(), `content="`+customURL+`"`) {
+		t.Fatalf("expected custom OMNIROUTE_DEMO_VIDEO_URL %q to be injected into index.html", customURL)
 	}
 }

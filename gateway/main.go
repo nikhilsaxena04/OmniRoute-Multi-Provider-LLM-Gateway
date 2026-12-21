@@ -235,6 +235,7 @@ func main() {
 	mux.Handle("/favicon.ico", ui.FaviconHandler())
 	mux.Handle("/favicon.svg", ui.FaviconSVGHandler())
 	mux.Handle("/og.png", ui.OGImageHandler())
+	mux.Handle("/omniroute-poster.webp", ui.PosterImageHandler())
 
 	// Embedded Zero-Dependency Control-Plane Web UI (/ and /ui/*)
 	if cfg.UIEnabled {
