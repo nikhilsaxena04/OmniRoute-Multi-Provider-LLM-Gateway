@@ -92,5 +92,11 @@ interview*.md
 # Generated deck & GenAI render outputs (rebuilt locally)
 scripts/deck/assets/
 scripts/deck/deck.html
+scripts/deck-review/
+docs/omniroute-case-study-review.pdf
+docs/omniroute-case-study-v1.pdf
+docs/shots-review/
+docs/slides-review/
+docs/slides-v1/
 genai/out/
 _launch_film_v2/
