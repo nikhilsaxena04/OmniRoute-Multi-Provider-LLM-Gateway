@@ -23,7 +23,7 @@ Point any OpenAI SDK at OmniRoute to route across providers, fail over mid-reque
 |---|---|---|
 | <img src="docs/shots/playground-dark.png" alt="OmniRoute Playground" /> | <img src="docs/shots/compare-dark.png" alt="OmniRoute Compare" /> | <img src="docs/shots/cache-dark.png" alt="OmniRoute Semantic Cache" /> |
 
-> **60-second walkthrough:** Read the [**8-Slide Engineering &amp; UI Case Study (PDF)**](https://omniroute.cohire.works/case-study) ([repo copy](docs/omniroute-case-study.pdf)) covering truth-first telemetry, the 384-dim local embedder, and cookie-isolated demo sandboxes.
+> **60-second walkthrough:** Read the [**8-slide Product &amp; UI/UX Design Engineering Case Study (PDF)**](https://omniroute.cohire.works/case-study) ([repo copy](docs/omniroute-case-study.pdf)) covering the v1 redesign, the Obsidian and Daylight UI kit, and how routing and session isolation shape the interface.
 
 ---
 

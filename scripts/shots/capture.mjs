@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
 const binPath = path.join(repoRoot, "gateway", "omni-router");
-const outDir = path.join(repoRoot, "docs", "shots");
+const outDir = process.env.OMNIROUTE_SHOTS_DIR || path.join(repoRoot, "docs", "shots");
+const deckDir = path.join(repoRoot, "scripts", "deck");
 const port = 18794;
 const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -52,6 +53,46 @@ async function frameShot(framerPage, rawBuffer, outPath, theme) {
   await framerPage.locator("body").screenshot({ path: outPath });
 }
 
+// Keep the mobile screen at native 2x for print. The regular gallery frame adds
+// padding and scales the same pixels a second time.
+async function capturePlayground(page, label) {
+  await page.click("#skipGuidedDemoBtn");
+  for (const id of ["#presetAskBtn", "#presetParaphraseBtn"]) {
+    const reply = page.waitForResponse(r => r.url() === baseUrl + "/v1/chat/completions");
+    await page.click(id);
+    const response = await reply;
+    if (!response.ok()) throw Error("Playground request failed");
+    await page.waitForFunction(() => !document.querySelector("#sendChatBtn").disabled);
+  }
+  await page.waitForFunction(() => document.querySelector("#respCacheBadge").textContent.includes("cos 0.91"));
+  await page.evaluate(() => document.fonts.ready);
+  const selector = label === "dark" ? "#playgroundStudioPane" : "#playgroundGraphPane";
+  const top = 72;
+  for (const width of [360, 390]) {
+    await page.setViewportSize({width, height:844});
+    const pane = page.locator(selector);
+    await pane.scrollIntoViewIfNeeded();
+    const tabs = page.locator(".mobile-bottom-bar");
+    await tabs.waitFor({state:"visible"});
+    const height = Math.ceil(top + (await pane.boundingBox()).height + 12 + (await tabs.boundingBox()).height);
+    await page.setViewportSize({width, height});
+    await pane.evaluate((el, top) => {
+      window.scrollBy({top:el.getBoundingClientRect().top - top, behavior:"instant"});
+    }, top);
+    await page.waitForTimeout(450);
+    const box = await pane.boundingBox();
+    if (box.y + box.height > (await tabs.boundingBox()).y || box.y < 55)
+      throw Error("Mobile navigation overlaps the Playground pane");
+    const actual = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (actual > width) throw Error(`Horizontal overflow at ${width}px (${actual}px)`);
+    console.log(`${label} Playground • ${width}px viewport • ${actual}px document`);
+  }
+  await page.screenshot({
+    path: path.join(deckDir, "screenshots", `playground_mobile_${label}.png`),
+    animations:"disabled",
+  });
+}
+
 async function captureTheme(browser, framerPage, label) {
   const theme = label === "light" ? "daylight" : "obsidian";
   const ctx = await browser.newContext({
@@ -74,7 +115,7 @@ async function captureTheme(browser, framerPage, label) {
   await page.click("#presetParaphraseBtn");
   await page.waitForFunction(() => {
     const badge = document.querySelector("#respCacheBadge")?.textContent || "";
-    return badge.includes("L2 hit") || badge.includes("L1 exact") || badge.includes("Upstream");
+    return badge.includes("L2 semantic hit") || badge.includes("L2 hit") || badge.includes("L1 exact") || badge.includes("Upstream");
   }, { timeout: 20000 });
   await page.waitForTimeout(250);
 
@@ -134,15 +175,25 @@ async function captureTheme(browser, framerPage, label) {
   // 8. Mobile Hero (390x844)
   const mCtx = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
     deviceScaleFactor: 2,
     colorScheme: label,
   });
   const mPage = await mCtx.newPage();
+  if (process.env.OMNIROUTE_DECK_SHOTS) {
+    const fontCSS = fs.readFileSync(path.join(deckDir, "fonts.css"), "utf8")
+      .replace(/\.\/fonts\/([^']+\.ttf)/g, (_, font) =>
+        "data:font/ttf;base64," + fs.readFileSync(path.join(deckDir, "fonts", font)).toString("base64"));
+    await mPage.route("https://fonts.googleapis.com/**", route =>
+      route.fulfill({contentType:"text/css", body:fontCSS}));
+  }
   await mPage.goto(baseUrl, { waitUntil: "networkidle" });
   await mPage.evaluate((t) => window.OmniUI.applyTheme(t, true), theme);
   await mPage.waitForTimeout(250);
   const mobileHeroRaw = await mPage.screenshot({ clip: { x: 0, y: 0, width: 390, height: 844 }, animations: "disabled" });
   await frameShot(framerPage, mobileHeroRaw, path.join(outDir, `hero-mobile-${label}.png`), label);
+  if (process.env.OMNIROUTE_DECK_SHOTS) await capturePlayground(mPage, label);
   await mCtx.close();
 }
 
@@ -157,7 +208,7 @@ async function main() {
   let browser;
   try {
     await waitForHealth(baseUrl);
-    browser = await chromium.launch();
+    browser = await chromium.launch({executablePath:process.env.OMNIROUTE_CHROMIUM_EXECUTABLE});
     const framerCtx = await browser.newContext({ deviceScaleFactor: 2 });
     const framerPage = await framerCtx.newPage();
 
@@ -165,7 +216,7 @@ async function main() {
     await captureTheme(browser, framerPage, "light");
 
     await framerCtx.close();
-    console.log("Captured all framed screenshots to docs/shots/");
+    console.log(`Captured all framed screenshots to ${outDir}`);
   } finally {
     if (browser) await browser.close();
     proc.kill("SIGTERM");
