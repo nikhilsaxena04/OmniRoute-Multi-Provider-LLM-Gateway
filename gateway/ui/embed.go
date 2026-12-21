@@ -36,19 +36,29 @@ func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl s
 	})
 }
 
-// CaseStudyHandler serves the embedded case-study PDF inline so browsers open it in a tab.
-func CaseStudyHandler() http.Handler {
+// ProductGuideHandler serves the embedded product guide PDF inline so browsers open it in a tab.
+func ProductGuideHandler() http.Handler {
 	return serveEmbeddedFile(
 		"omniroute-case-study.pdf",
 		"application/pdf",
-		`inline; filename="omniroute-case-study.pdf"`,
+		`inline; filename="omniroute-product-guide.pdf"`,
 		"public, max-age=3600",
 	)
 }
 
-// CaseStudyPageHandler serves the branded HTML viewer wrapper for /case-study with favicon support.
-func CaseStudyPageHandler() http.Handler {
+// ProductGuidePageHandler serves the branded HTML viewer wrapper for /product-guide with favicon support.
+func ProductGuidePageHandler() http.Handler {
 	return serveEmbeddedFile("case-study.html", "text/html; charset=utf-8", "", "no-store, no-cache, must-revalidate")
+}
+
+// CaseStudyHandler redirects legacy /case-study.pdf requests to /product-guide.pdf.
+func CaseStudyHandler() http.Handler {
+	return http.RedirectHandler("/product-guide.pdf", http.StatusFound)
+}
+
+// CaseStudyPageHandler redirects legacy /case-study requests to /product-guide.
+func CaseStudyPageHandler() http.Handler {
+	return http.RedirectHandler("/product-guide", http.StatusFound)
 }
 
 // FaviconHandler serves the embedded multi-resolution ICO icon for browser tabs and PDF viewers.
@@ -73,8 +83,10 @@ func Handler() http.Handler {
 		panic(err)
 	}
 	fileServer := http.FileServer(http.FS(sub))
-	pdfHandler := CaseStudyHandler()
-	pdfPageHandler := CaseStudyPageHandler()
+	pdfHandler := ProductGuideHandler()
+	pdfPageHandler := ProductGuidePageHandler()
+	caseStudyRedirect := CaseStudyPageHandler()
+	caseStudyPDFRedirect := CaseStudyHandler()
 	icoHandler := FaviconHandler()
 	svgHandler := FaviconSVGHandler()
 	ogHandler := OGImageHandler()
@@ -88,11 +100,17 @@ func Handler() http.Handler {
 		}
 
 		switch path {
-		case "/case-study", "/case-study/":
+		case "/product-guide", "/product-guide/":
 			pdfPageHandler.ServeHTTP(w, r)
 			return
-		case "/case-study.pdf", "/omniroute-case-study.pdf":
+		case "/product-guide.pdf":
 			pdfHandler.ServeHTTP(w, r)
+			return
+		case "/case-study", "/case-study/":
+			caseStudyRedirect.ServeHTTP(w, r)
+			return
+		case "/case-study.pdf", "/omniroute-case-study.pdf":
+			caseStudyPDFRedirect.ServeHTTP(w, r)
 			return
 		case "/favicon.ico":
 			icoHandler.ServeHTTP(w, r)

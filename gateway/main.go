@@ -224,7 +224,10 @@ func main() {
 	// Prometheus Metrics
 	mux.Handle("/metrics", promhttp.Handler())
 
-	// Embedded Case Study PDF (viewer page + raw inline PDF), favicons & OpenGraph image
+	// Embedded Product Guide PDF (viewer page + raw inline PDF, with legacy /case-study redirects), favicons & OpenGraph image
+	mux.Handle("/product-guide", ui.ProductGuidePageHandler())
+	mux.Handle("/product-guide/", ui.ProductGuidePageHandler())
+	mux.Handle("/product-guide.pdf", ui.ProductGuideHandler())
 	mux.Handle("/case-study", ui.CaseStudyPageHandler())
 	mux.Handle("/case-study/", ui.CaseStudyPageHandler())
 	mux.Handle("/case-study.pdf", ui.CaseStudyHandler())
