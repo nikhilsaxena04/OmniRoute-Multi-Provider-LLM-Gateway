@@ -195,7 +195,7 @@ make doctor   # validate configs, keys, and the routing chain
 make test     # go test -race ./...
 make eval     # quality, cost, and p95 benchmark + semantic-cache recall test
 make shots    # regenerate 2x framed screenshots into docs/shots/
-make deck     # regenerate 8-slide PDF deck into docs/omniroute-case-study.pdf
+make deck     # regenerate 9-slide product guide PDF into docs/omniroute-case-study.pdf
 ```
 
 ```

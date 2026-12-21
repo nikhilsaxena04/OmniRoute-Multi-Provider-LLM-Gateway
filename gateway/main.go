@@ -231,6 +231,7 @@ func main() {
 	mux.Handle("/case-study", ui.CaseStudyPageHandler())
 	mux.Handle("/case-study/", ui.CaseStudyPageHandler())
 	mux.Handle("/case-study.pdf", ui.CaseStudyHandler())
+	mux.Handle("/omniroute-case-study.pdf", ui.CaseStudyHandler())
 	mux.Handle("/favicon.ico", ui.FaviconHandler())
 	mux.Handle("/favicon.svg", ui.FaviconSVGHandler())
 	mux.Handle("/og.png", ui.OGImageHandler())

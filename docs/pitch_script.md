@@ -1,6 +1,6 @@
 # OmniRoute design engineering speaker notes
 
-[Open the eight-page case study](omniroute-case-study.pdf)
+[Open the nine-page product guide](omniroute-case-study.pdf)
 
 The launch film follows a request through OmniRoute. The case study explains how a visitor can tell what happened to it.
 
