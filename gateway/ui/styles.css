@@ -5033,7 +5033,8 @@ summary:focus-visible {
 @media (max-width: 768px) {
   .how-section,
   .landing-code-section,
-  .landing-arch-section {
+  .landing-arch-section,
+  .launch-film-section {
     padding-left: 16px;
     padding-right: 16px;
   }
@@ -5044,5 +5045,209 @@ summary:focus-visible {
   .landing-code-body .sdk-pre {
     padding: 14px 16px;
     font-size: 11.5px;
+  }
+}
+
+/* 05 / Launch film section & theater lightbox modal */
+.launch-film-section {
+  position: relative;
+  z-index: 2;
+  padding: 0 24px 64px;
+}
+
+.launch-film-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.launch-film-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.launch-film-head h3 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.film-poster-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.film-poster-card:hover,
+.film-poster-card:focus-visible {
+  border-color: var(--border-hi);
+  outline: none;
+}
+
+.film-poster-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--vermilion);
+}
+
+.film-poster-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.film-poster-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(7, 8, 10, 0.16) 0%, rgba(7, 8, 10, 0.42) 100%);
+  pointer-events: none;
+}
+
+.film-play-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 14, 19, 0.84);
+  color: #f4f5f7;
+  font-family: "Inter", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  white-space: nowrap;
+}
+
+[data-theme="daylight"] .film-play-pill {
+  background: rgba(20, 21, 24, 0.88);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.film-play-icon {
+  color: var(--vermilion);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.film-poster-card:hover .film-play-pill,
+.film-poster-card:focus-visible .film-play-pill {
+  transform: translate(-50%, -50%) scale(1.03);
+  border-color: rgba(232, 83, 37, 0.7);
+}
+
+.film-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(7, 8, 10, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.film-modal-backdrop.hidden {
+  display: none;
+}
+
+.film-modal-dialog {
+  width: 92vw;
+  max-width: 1120px;
+  border-radius: 14px;
+  border: 1px solid var(--border-hi);
+  background: var(--surface-1);
+  overflow: hidden;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+}
+
+.film-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.film-modal-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.film-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.film-modal-close:hover,
+.film-modal-close:focus-visible {
+  border-color: var(--border-hi);
+  background: var(--surface-3);
+  outline: none;
+}
+
+.film-modal-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #07080a;
+}
+
+.film-modal-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #07080a;
+}
+
+@media (max-width: 480px) {
+  .film-modal-backdrop {
+    padding: 12px;
+  }
+  .film-modal-dialog {
+    width: 100%;
+  }
+  .film-play-pill {
+    padding: 9px 16px;
+    font-size: 13px;
   }
 }
