@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-func TestCaseStudyHandlerServesInlinePDF(t *testing.T) {
-	h := CaseStudyHandler()
+func TestProductGuideHandlerServesInlinePDF(t *testing.T) {
+	h := ProductGuideHandler()
 
-	req := httptest.NewRequest(http.MethodGet, "/case-study.pdf", nil)
+	req := httptest.NewRequest(http.MethodGet, "/product-guide.pdf", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
@@ -28,11 +28,31 @@ func TestCaseStudyHandlerServesInlinePDF(t *testing.T) {
 		t.Fatalf("expected PDF magic header, got %q", rec.Body.Bytes()[:min(8, rec.Body.Len())])
 	}
 
-	postReq := httptest.NewRequest(http.MethodPost, "/case-study.pdf", nil)
+	postReq := httptest.NewRequest(http.MethodPost, "/product-guide.pdf", nil)
 	postRec := httptest.NewRecorder()
 	h.ServeHTTP(postRec, postReq)
 	if postRec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405 Method Not Allowed on POST, got %d", postRec.Code)
+	}
+}
+
+func TestLegacyCaseStudyRedirectsToProductGuide(t *testing.T) {
+	pageRec := httptest.NewRecorder()
+	CaseStudyPageHandler().ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/case-study", nil))
+	if pageRec.Code != http.StatusFound {
+		t.Fatalf("expected 302 Found for /case-study, got %d", pageRec.Code)
+	}
+	if loc := pageRec.Header().Get("Location"); loc != "/product-guide" {
+		t.Fatalf("expected Location /product-guide, got %q", loc)
+	}
+
+	pdfRec := httptest.NewRecorder()
+	CaseStudyHandler().ServeHTTP(pdfRec, httptest.NewRequest(http.MethodGet, "/case-study.pdf", nil))
+	if pdfRec.Code != http.StatusFound {
+		t.Fatalf("expected 302 Found for /case-study.pdf, got %d", pdfRec.Code)
+	}
+	if loc := pdfRec.Header().Get("Location"); loc != "/product-guide.pdf" {
+		t.Fatalf("expected Location /product-guide.pdf, got %q", loc)
 	}
 }
 
@@ -64,21 +84,21 @@ func TestFaviconHandlersServeBrandIcons(t *testing.T) {
 	}
 }
 
-func TestCaseStudyPageHandlerServesBrandedWrapper(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/case-study", nil)
+func TestProductGuidePageHandlerServesBrandedWrapper(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/product-guide", nil)
 	rec := httptest.NewRecorder()
-	CaseStudyPageHandler().ServeHTTP(rec, req)
+	ProductGuidePageHandler().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK for /case-study, got %d", rec.Code)
+		t.Fatalf("expected 200 OK for /product-guide, got %d", rec.Code)
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-		t.Fatalf("expected text/html for /case-study, got %q", ct)
+		t.Fatalf("expected text/html for /product-guide, got %q", ct)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`<link rel="icon"`, `/favicon.svg`, `/favicon.ico`, `/case-study.pdf`, `og:image`, `OmniRoute`} {
+	for _, want := range []string{`<link rel="icon"`, `/favicon.svg`, `/favicon.ico`, `/product-guide.pdf`, `og:image`, `OmniRoute`} {
 		if !strings.Contains(body, want) {
-			t.Fatalf("expected /case-study HTML to contain %q", want)
+			t.Fatalf("expected /product-guide HTML to contain %q", want)
 		}
 	}
 }

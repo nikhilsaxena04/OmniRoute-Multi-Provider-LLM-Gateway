@@ -11,7 +11,7 @@ Point any OpenAI SDK at OmniRoute to route across providers, fail over mid-reque
 ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-optional-DC382D?style=flat-square&logo=redis&logoColor=white)
 
-[**Live Demo**](https://omniroute.cohire.works) · [**Case Study (PDF)**](https://omniroute.cohire.works/case-study) · [Quick Start](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md)
+[**Live Demo**](https://omniroute.cohire.works) · [**Product Guide (PDF)**](https://omniroute.cohire.works/product-guide) · [Quick Start](#quick-start) · [SDK Usage](#drop-in-sdk-usage) · [Semantic Cache](#two-tier-semantic-cache) · [API](#api-reference) · [Deploy](docs/DEPLOYMENT.md)
 
 </div>
 
@@ -23,7 +23,7 @@ Point any OpenAI SDK at OmniRoute to route across providers, fail over mid-reque
 |---|---|---|
 | <img src="docs/shots/playground-dark.png" alt="OmniRoute Playground" /> | <img src="docs/shots/compare-dark.png" alt="OmniRoute Compare" /> | <img src="docs/shots/cache-dark.png" alt="OmniRoute Semantic Cache" /> |
 
-> **60-second walkthrough:** Read the [**8-Slide Engineering &amp; UI Case Study (PDF)**](https://omniroute.cohire.works/case-study) ([repo copy](docs/omniroute-case-study.pdf)) covering truth-first telemetry, the 384-dim local embedder, and cookie-isolated demo sandboxes.
+> **60-second walkthrough:** Read the [**Product Guide &amp; UI/UX Design Engineering Deck (PDF)**](https://omniroute.cohire.works/product-guide) ([repo copy](docs/omniroute-case-study.pdf)) covering the v1 redesign, the Obsidian and Daylight UI kit, and how routing and session isolation shape the interface.
 
 ---
 
@@ -167,8 +167,8 @@ Configured in [`cache.yaml`](gateway/config/cache.yaml). See the [cache walkthro
 | `GET /healthz`, `GET /readyz` | Liveness, and readiness (at least one healthy circuit) |
 | `GET /metrics` | Prometheus metrics |
 | `GET /ui` | Embedded web UI |
-| `GET /case-study` | Branded viewer page with favicon embedding `/case-study.pdf` |
-| `GET /case-study.pdf` | Inline engineering and UI case study PDF |
+| `GET /product-guide` | Branded viewer page with favicon embedding `/product-guide.pdf` (legacy `/case-study` redirects here) |
+| `GET /product-guide.pdf` | Inline product guide PDF (legacy `/case-study.pdf` redirects here) |
 
 ---
 
@@ -195,7 +195,7 @@ make doctor   # validate configs, keys, and the routing chain
 make test     # go test -race ./...
 make eval     # quality, cost, and p95 benchmark + semantic-cache recall test
 make shots    # regenerate 2x framed screenshots into docs/shots/
-make deck     # regenerate 8-slide PDF deck into docs/omniroute-case-study.pdf
+make deck     # regenerate 9-slide product guide PDF into docs/omniroute-case-study.pdf
 ```
 
 ```
@@ -216,6 +216,6 @@ gateway/
 
 <div align="center">
 
-Built by [Nikhil Saxena](https://www.linkedin.com/in/nikhil-saxena-codes/) · [Live Demo](https://omniroute.cohire.works) · [Case Study (PDF)](https://omniroute.cohire.works/case-study) · [Changelog](CHANGELOG.md) · [Deployment Guide](docs/DEPLOYMENT.md)
+Built by [Nikhil Saxena](https://www.linkedin.com/in/nikhil-saxena-codes/) · [Live Demo](https://omniroute.cohire.works) · [Product Guide (PDF)](https://omniroute.cohire.works/product-guide) · [Changelog](CHANGELOG.md) · [Deployment Guide](docs/DEPLOYMENT.md)
 
 </div>

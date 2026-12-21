@@ -31,8 +31,8 @@ shots: build
 
 # Build 1920x1080 case-study PDF, slide PNGs, and og.png from scripts/deck/config.json
 deck:
-	@if [ ! -f scripts/deck/assets/hero_fullbleed_3x.png ]; then $(MAKE) build && node scripts/deck/capture_assets.mjs; fi
-	@if [ ! -f scripts/deck/assets/png/bg_01.png ]; then python3 scripts/deck/prep_assets.py; fi
+	@if [ ! -d scripts/shots/node_modules/playwright ]; then cd scripts/shots && npm install; fi
+	@if [ -z "$$OMNIROUTE_CHROMIUM_EXECUTABLE" ]; then cd scripts/shots && npx --no-install playwright install chromium --only-shell; fi
 	node scripts/deck/build_deck.mjs
 
 # Spin up minimal single-container gateway

@@ -1,42 +1,26 @@
-# OmniRoute — Spoken Script & Slide Talk Track
+# OmniRoute design engineering speaker notes
 
-## 15-second version
-> "OmniRoute is an OpenAI-compatible LLM gateway built in Go. Swap one base URL to get sub-millisecond local semantic caching, automatic failover when a provider errors out, and side-by-side provider comparison—verified in a live, session-isolated demo sandbox you can test right in the browser without keys."
+[Open the nine-page product guide](omniroute-case-study.pdf)
 
----
+The launch film follows a request through OmniRoute. The case study explains how a visitor can tell what happened to it.
 
-## 60-second version
-> "Every demo LLM dashboard looks alive until you actually inspect the numbers. My first build printed 42 milliseconds of latency on providers with zero calls, and global circuit buttons let one visitor break state for everyone else.
->
-> I rebuilt OmniRoute around one truth rule: show a dash until real traffic hits the gateway. On open, any visitor can run the 30-second guided demo—finishing live in ~6.4 seconds—first a cold miss, then a semantic paraphrase cache hit scored locally by a 384-dimension embedder, then a session-isolated outage failover, and finally a parallel four-provider latency race.
->
-> Under the hood, everything runs from one single Go binary with zero external dependencies needed to evaluate it: `X-OmniRoute-Session` isolates each visitor's sandbox, an IP bucket protects the free tier, and `go test -race` plus 16 Playwright captures verify every visual and API guarantee before release. Point any OpenAI client at one URL and test it live."
+## One-minute walkthrough
 
----
+I built a Go gateway, but the first dashboard gave people a reason to doubt it. It showed latency before anyone sent a request, and one visitor could take a provider offline for everyone.
 
-## Slide-by-slide talk track (1–2 lines per slide)
+I started with the empty state. A dash means we haven’t measured anything yet. Once a request comes in, the route lights up. You can rephrase a question and see where the cache answered it, or trip a circuit and see which provider took over.
 
-- **01 / Cover — Built to route past outages.**
-  OmniRoute wraps multiple LLM providers behind one OpenAI-compatible endpoint, adding local semantic caching, failover, and live comparison in a single Go binary.
+That interaction shaped the backend. I put the embedder inside the binary so the first cache hit works without a key. I also scoped the demo to each browser so people could experiment independently.
 
-- **02 / Problem — Demo LLM dashboards lie to visitors.**
-  Pre-populated fake latencies at zero calls and shared global circuit switches destroy visitor trust the second someone opens the console.
+The same status labels and tokens carry across both themes. I checked the mobile layouts at two widths and tested concurrent sessions before shipping.
 
-- **03 / Insight — No traffic. No numbers.**
-  Every KPI stays an honest dash until real requests run through the session, with both Obsidian and Daylight themes driven cleanly from one CSS token set.
+## Slide notes
 
-- **04 / Walkthrough — Four steps prove the whole loop.**
-  Running end to end in ~6.4 seconds without an API key, a live walkthrough executes a miss, a cosine paraphrase hit, a failover reroute, and a four-provider speed race.
-
-- **05 / Under the hood — Failover and cache in one Go binary.**
-  Circuit state uses a 60-second sliding window, semantic cache matches by cosine angle in under 0.3 milliseconds locally, and both upgrade automatically when external keys exist.
-
-- **06 / Trust — Every visitor gets an isolated sandbox.**
-  `X-OmniRoute-Session` scopes simulated outages and cache state per browser, backed by per-IP rate limiting and race-tested concurrency checks.
-
-- **07 / Ship quality — Change one line. Automated gates verify the rest.**
-  Point an existing OpenAI SDK client at the gateway URL; live connection probes, `go test -race`, AA contrast checks, and 16 mobile/desktop captures gate every change.
-
-- **08 / Close — Designed. Built. Verified. Shipped.**
-  Built end to end by Nikhil Saxena—try the live sandbox at https://omniroute.cohire.works, inspect the Go source, or reach out via email or LinkedIn.
-
+1. **Product and role.** Follow the green cache trace on the desktop and the matching response on mobile. I worked across the interface, Go gateway and QA.
+2. **UX teardown.** Compare the old latency column with the blank metrics on a new session. A missing measurement and a measured zero mean different things.
+3. **Design system.** Switch from Obsidian to Daylight without changing what each state means. Icons and labels carry the meaning alongside color. Fixed-width numerals keep the columns still.
+4. **Interaction.** Trace a paraphrase to the cache, then compare two responses. A quick answer is useful only if the answer itself holds up.
+5. **Architecture.** The backup can finish the original request. The local embedder lets visitors try semantic matching before configuring a provider.
+6. **Isolation.** The amber banner identifies whose session changed. Another visitor can keep using that same provider.
+7. **Developer experience.** Point out the Python base URL and connection probe, then the Daylight phone view. The checks cover concurrency, responsive layouts and contrast.
+8. **Close.** Run `make demo` locally or [open the playground](https://omniroute.cohire.works). [My portfolio](https://nikhil.cohire.works) has more of my work.
