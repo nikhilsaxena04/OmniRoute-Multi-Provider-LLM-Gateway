@@ -32,7 +32,8 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/styles.css?v=63" />
+  <link rel="stylesheet" href="/ui/styles.css?v=64" />
+  <link rel="stylesheet" href="/ui/mobile.css?v=64" media="(max-width: 768px)" />
 </head>
 
 <body>
@@ -43,6 +44,24 @@
         <path d="M12 75.5 H31.5 Q39 75.5 43.2 68.8 L51 56.6 Q54.8 50.6 62 50.6 H82" stroke="currentColor" stroke-width="10.8" stroke-linecap="round" stroke-linejoin="round" />
         <circle cx="83.5" cy="50" r="11" fill="#22C55E" />
       </symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/>
+      </symbol>
+      <symbol id="i-server" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1m-1 11h1"/>
+      </symbol>
+      <symbol id="i-cache" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="6" rx="9" ry="3.5"/><path d="M3 6v12c0 4.7 18 4.7 18 0V6M3 12c0 4.7 18 4.7 18 0"/>
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 15 9-15 9Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="3" y="7" width="13" height="15" rx="2"/><path d="M8 7V4q0-2 2-2h9q2 0 2 2v11q0 2-2 2h-3"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     </defs>
   </svg>
   <!-- Full-site live night highway cinema backdrop (fades calm when workspace enters) -->
@@ -80,6 +99,13 @@
       </nav>
 
       <div class="nav-actions">
+        <button type="button" class="mobile-only" id="mobileDemoBtn" data-open-film>
+          <svg class="m-icon" aria-hidden="true"><use href="#i-play"/></svg>
+          Demo &middot; 43s
+        </button>
+        <button type="button" class="mobile-only icon-action" id="mobileMenuBtn" data-sheet="mobileMenu" aria-label="Open menu" aria-haspopup="dialog">
+          <svg class="m-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg>
+        </button>
         <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank"
           rel="noopener noreferrer" class="nav-icon-btn" style="width:auto;padding:0 4px;" title="View on GitHub"
           aria-label="View on GitHub">
@@ -107,8 +133,7 @@
             <path d="M3 4.5L7 8L3 11.5M8.5 11.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
               stroke-linejoin="round" />
           </svg>
-          <span class="cta-desktop-lbl">Walkthrough</span>
-          <span class="cta-mobile-lbl">Walkthrough</span>
+          <span>Walkthrough</span>
         </a>
       </div>
     </div>
@@ -123,11 +148,12 @@
       <div class="hero-left reveal is-visible">
         <h1 class="hero-title">
           Built to route<br />
-          <span class="title-dim">past outages.</span>
+          <span class="title-dim">past outages<span class="hero-period">.</span></span>
         </h1>
 
         <p class="hero-sub">
-          One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison &mdash; change one line.
+          <span class="desktop-only">One OpenAI-compatible endpoint. Automatic failover, semantic caching and model comparison &mdash; change one line.</span>
+          <span class="mobile-only">One OpenAI-compatible API for failover, semantic caching and model comparison.</span>
         </p>
 
         <div class="hero-cta-row">
@@ -146,13 +172,57 @@
         </div>
 
         <div class="public-proof-strip" id="publicProofStrip" title="Lifetime gateway totals include live and simulated requests.">
-          <span><strong id="pubReqCount">&mdash;</strong> requests served</span>
+          <span><strong id="pubReqCount">&mdash;</strong> requests<span class="desktop-only"> served</span></span>
           <span class="sep">&middot;</span>
           <span><strong id="pubCachedMs">&mdash;</strong> avg cached</span>
           <span class="sep">&middot;</span>
-          <span><strong id="pubFailovers">&mdash;</strong> failovers handled</span>
+          <span><strong id="pubFailovers">&mdash;</strong> failovers<span class="desktop-only"> handled</span></span>
         </div>
 
+      </div>
+
+      <!-- Mobile hero route preview -->
+      <div class="mobile-only route-preview" id="routePreview">
+        <div class="route-preview-head">
+          <span>Example route</span>
+          <span class="route-result" role="status" id="routeResult">Primary active</span>
+        </div>
+        <div class="route-map" aria-hidden="true">
+          <svg class="route-wires" viewBox="0 0 320 156" preserveAspectRatio="none" fill="none">
+            <path class="route-input" d="M44 74H134" />
+            <path class="route-primary" d="M134 74C205 74 199 32 254 32" />
+            <path class="route-backup" d="M134 74C205 74 199 116 254 116" />
+            <path class="packet route-input" pathLength="100" d="M44 74H134" />
+            <path class="packet route-primary" pathLength="100" d="M134 74C205 74 199 32 254 32" />
+            <path class="packet route-backup" pathLength="100" d="M134 74C205 74 199 116 254 116" />
+          </svg>
+          <div class="route-node route-origin">
+            <svg class="m-icon"><use href="#i-terminal"/></svg>
+            <span>Your app</span>
+          </div>
+          <div class="route-node route-hub">
+            <svg width="34" height="34" viewBox="0 0 100 100" fill="none"><use href="#omnirouteLogoMark"/></svg>
+            <span>OmniRoute</span>
+          </div>
+          <div class="route-node route-primary">
+            <svg class="m-icon"><use href="#i-server"/></svg>
+            <svg class="m-icon route-state" viewBox="0 0 20 20"><path class="route-ok" d="m4 10 4 4 8-8"/><path class="route-offline" d="m5 5 10 10M15 5 5 15"/></svg>
+            <span>Primary</span>
+          </div>
+          <div class="route-node route-backup">
+            <svg class="m-icon"><use href="#i-server"/></svg>
+            <svg class="m-icon route-state" viewBox="0 0 20 20"><path class="route-wait" d="M7 5v10m6-10v10"/><path class="route-ok" d="m4 10 4 4 8-8"/></svg>
+            <span>Backup</span>
+          </div>
+        </div>
+        <button type="button" id="mobileRerouteBtn" class="route-switch" role="switch" aria-checked="false" aria-describedby="routeResult">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m14 2-10 12h7l-1 8 10-12h-7z"/></svg>
+          Simulate outage
+          <span class="switch-track" aria-hidden="true"></span>
+        </button>
+        <a class="mobile-primary" id="mobileOpenPlayground" href="#console" data-jump-tab="playground">
+          Open playground <svg class="m-icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
       </div>
 
       <!-- Right 3D Perspective Showcase (Example Trace Topology + Frosted Cmd+K Keycaps) -->
@@ -232,28 +302,6 @@
                 </g>
               </svg>
 
-              <!-- Native Mobile Vertical Topology -->
-              <div class="hero-mobile-topology" aria-hidden="true">
-                <div class="hm-step">
-                  <span class="hm-step-title">POST /v1/chat</span>
-                  <span class="hm-step-sub">OpenAI wire</span>
-                </div>
-                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot"></span></div>
-                <div class="hm-step hm-step-cache">
-                  <div class="hm-cache-top">
-                    <span class="hm-step-title"><span class="ok-dot"></span> Semantic Cache</span>
-                    <span class="hm-badge-hit">Semantic match</span>
-                  </div>
-                  <span class="hm-step-sub">Replay saved answer</span>
-                </div>
-                <div class="hm-connector"><span class="hm-conn-line"></span><span class="hm-conn-dot hm-dot-orange"></span></div>
-                <div class="hm-prov-grid">
-                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>openai</span><em>Live</em></div>
-                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-fast</span><em>Demo</em></div>
-                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-balanced</span><em>Demo</em></div>
-                  <div class="hm-prov-chip"><span class="ok-dot"></span><span>omni-demo-reasoner</span><em>Demo</em></div>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -305,18 +353,24 @@
       <div class="steps-3col">
         <article class="how-card">
           <div class="how-step-num">01</div>
-          <h3>Point your SDK</h3>
-          <p>Change <code class="mono-inline">base_url</code> once. Python, TypeScript, cURL, and Cursor work immediately with zero client rewrites.</p>
+          <h3 class="desktop-only">Point your SDK</h3>
+          <h3 class="mobile-only">Connect your app</h3>
+          <p class="desktop-only">Change <code class="mono-inline">base_url</code> once. Python, TypeScript, cURL, and Cursor work immediately with zero client rewrites.</p>
+          <p class="mobile-only">Point your OpenAI client at OmniRoute by changing <code class="mono-inline">base_url</code>.</p>
         </article>
         <article class="how-card">
           <div class="how-step-num">02</div>
-          <h3>Intercept or guard</h3>
-          <p>L1 exact SHA-256 and L2 cosine lookups serve repeats locally; sliding-window breakers isolate unhealthy routes.</p>
+          <h3 class="desktop-only">Intercept or guard</h3>
+          <h3 class="mobile-only">Check the cache</h3>
+          <p class="desktop-only">L1 exact SHA-256 and L2 cosine lookups serve repeats locally; sliding-window breakers isolate unhealthy routes.</p>
+          <p class="mobile-only">OmniRoute looks for an exact match, then checks for a similar question.</p>
         </article>
         <article class="how-card">
           <div class="how-step-num">03</div>
-          <h3>Failover or compare</h3>
-          <p>Reroute mid-flight on 429 or 5xx responses, or race every active provider side by side via <code class="mono-inline">/v1/compare</code>.</p>
+          <h3 class="desktop-only">Failover or compare</h3>
+          <h3 class="mobile-only">Route to a provider</h3>
+          <p class="desktop-only">Reroute mid-flight on 429 or 5xx responses, or race every active provider side by side via <code class="mono-inline">/v1/compare</code>.</p>
+          <p class="mobile-only">On a miss, the gateway picks a provider and can try a backup if the first fails.</p>
         </article>
       </div>
     </div>
@@ -336,8 +390,10 @@
           </div>
 
           <div class="arch-title-block">
-            <h3>Automatic in-request failover</h3>
-            <p>A retryable failure can route the request to a backup. Circuit breakers pause calls to unhealthy providers.</p>
+            <h3 class="desktop-only">Automatic in-request failover</h3>
+          <h3 class="mobile-only">If a provider fails</h3>
+            <p class="desktop-only">A retryable failure can route the request to a backup. Circuit breakers pause calls to unhealthy providers.</p>
+          <p class="mobile-only">A rate limit can trigger a retry with a backup before your app gets an error.</p>
           </div>
 
           <!-- Request Trace Waterfall -->
@@ -350,7 +406,7 @@
             <div class="wf-row is-err">
               <div class="wf-name">
                 <span class="wf-dot-err"></span>
-                <span>Pollinations Live</span>
+                <span>Primary provider</span>
               </div>
               <div class="wf-track">
                 <div class="wf-bar wf-bar-err" style="left: 0%; width: 25%;"></div>
@@ -365,7 +421,7 @@
             <div class="wf-row is-ok">
               <div class="wf-name">
                 <span class="wf-dot-ok"></span>
-                <span>Demo Fast</span>
+                <span>Backup provider</span>
               </div>
               <div class="wf-track">
                 <div class="wf-bar wf-bar-ok" style="left: 25%; width: 71%;">
@@ -406,8 +462,10 @@
           </div>
 
           <div class="arch-title-block">
-            <h3>L1 exact + L2 semantic cache</h3>
-            <p>Reuse exact replies and supported paraphrases within a tenant. The diagram shows where each decision happens.</p>
+            <h3 class="desktop-only">L1 exact + L2 semantic cache</h3>
+          <h3 class="mobile-only">Same question, new words</h3>
+            <p class="desktop-only">Reuse exact replies and supported paraphrases within a tenant. The diagram shows where each decision happens.</p>
+          <p class="mobile-only" id="pipelineIntro">Try a prompt below to see where a saved answer can replace a provider call.</p>
           </div>
 
           <div class="cache-tile-stage">
@@ -422,12 +480,12 @@
                   <span class="c-arrow" aria-hidden="true">&rarr;</span>
                   <div class="c-stage is-hit" data-stage="l2">
                     <span class="c-stage-name"><span class="ok-dot"></span> L2 semantic</span>
-                    <span class="c-stage-meta">Eligibility and cosine</span>
+                    <span class="c-stage-meta"><span class="desktop-only">Eligibility and cosine</span><span class="mobile-only">Similarity</span></span>
                   </div>
                   <span class="c-arrow" aria-hidden="true">&rarr;</span>
                   <div class="c-stage is-skipped" data-stage="miss">
-                    <span class="c-stage-name">Upstream LLM</span>
-                    <span class="c-stage-meta">Skipped on hit</span>
+                    <span class="c-stage-name"><span class="desktop-only">Upstream LLM</span><span class="mobile-only">Upstream</span></span>
+                    <span class="c-stage-meta"><span class="desktop-only">Skipped on hit</span><span class="mobile-only">On miss</span></span>
                   </div>
                 </div>
 
@@ -518,6 +576,12 @@
     <div class="desktop-app reveal is-visible" id="desktopApp">
       <!-- Window Top Bar -->
       <div class="app-titlebar">
+        <button class="mobile-only icon-action" id="workspaceBack" type="button" aria-label="Back to home">
+          <svg class="m-icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </button>
+        <button class="mobile-only icon-action" id="workspaceExpand" type="button" aria-label="Open full-screen workspace">
+          <svg class="m-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
+        </button>
         <div class="mac-dots">
           <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
         </div>
@@ -537,6 +601,9 @@
           <button type="button" class="app-search-trigger" id="appCmdKBtn">
             <span>Search or trip...</span>
             <kbd><span class="mod-key">Ctrl</span> K</kbd>
+          </button>
+          <button type="button" class="mobile-only icon-action" id="workspaceMore" aria-label="Workspace menu" aria-haspopup="dialog" data-sheet="workspaceMenu">
+            <svg class="m-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.25"/></svg>
           </button>
         </div>
       </div>
@@ -594,16 +661,19 @@
         <!-- Main Workspace Column -->
         <div class="app-main">
           <!-- First-Run 30s Guided Demo Card -->
-          <div style="padding: 18px 20px 0;" id="firstRunHost">
+          <div id="firstRunHost">
             <div class="first-run-overlay hidden" id="firstRunCard">
               <div class="first-run-head">
                 <div>
-                  <h3>Simulated walkthrough</h3>
+                  <h3><span class="desktop-only">Simulated</span><span class="mobile-only">Guided</span> walkthrough</h3>
                   <p id="firstRunSub">Watch the gateway cache and route scripted answers across four steps.</p>
                 </div>
                 <div class="first-run-actions">
-                  <button type="button" class="btn-vermilion" id="startGuidedDemoBtn">Start walkthrough</button>
-                  <button type="button" class="btn-subtle-xs" id="skipGuidedDemoBtn">Skip</button>
+                  <button type="button" class="btn-vermilion" id="startGuidedDemoBtn"><span class="desktop-only">Start walkthrough</span><span class="mobile-only">Run</span></button>
+                  <button type="button" class="btn-subtle-xs" id="skipGuidedDemoBtn" aria-label="Skip walkthrough">
+                    <span class="desktop-only">Skip</span>
+                    <svg class="mobile-only m-icon" aria-hidden="true"><use href="#i-close"/></svg>
+                  </button>
                 </div>
               </div>
 
@@ -651,10 +721,11 @@
           <div class="tab-view active" id="view-playground">
             <div class="switchboard-split">
               <!-- Left: Curved Switchboard Route Graph -->
-              <div class="sb-graph-panel" id="playgroundGraphPane">
+              <div class="sb-graph-panel" id="playgroundGraphPane" aria-label="Live routing graph">
                 <div class="pane-head">
                   <span class="pane-label">Live routing graph</span>
                   <button type="button" class="btn-subtle-xs" id="sbSyncBtn">Refresh</button>
+                  <button type="button" class="mobile-only icon-action" data-close-sheet aria-label="Close graph"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
 
                 <div class="routing-tree">
@@ -701,21 +772,73 @@
                   <span class="pane-hint">Enter sends &middot; Shift+Enter for newline</span>
                 </div>
 
-                <div class="experiment-pills">
-                  <button type="button" class="exp-pill" id="presetAskBtn">Demo question</button>
-                  <button type="button" class="exp-pill exp-accent" id="presetParaphraseBtn">Demo paraphrase</button>
-                  <button type="button" class="exp-pill" id="presetOutageBtn">Simulate outage</button>
+                <div class="mobile-only playground-welcome">
+                  <div class="welcome-art" aria-hidden="true">
+                    <svg class="welcome-wires" viewBox="0 0 390 180" preserveAspectRatio="none" fill="none">
+                      <g id="welcomeLines" stroke="var(--mobile-accent)">
+                        <path d="M0 16C84 16 108 90 195 90"/>
+                        <path d="M0 32C84 32 108 90 195 90"/>
+                        <path d="M0 48C84 48 108 90 195 90"/>
+                        <path d="M0 64C84 64 108 90 195 90"/>
+                        <path d="M0 80C84 80 108 90 195 90"/>
+                      </g>
+                      <use href="#welcomeLines" transform="translate(0 180) scale(1 -1)" style="--mobile-accent:var(--green)"/>
+                      <path class="welcome-out" d="M195 90H390"/>
+                    </svg>
+                    <span class="welcome-hub">
+                      <svg width="46" height="46" viewBox="0 0 100 100" fill="none">
+                        <use href="#omnirouteLogoMark"/>
+                      </svg>
+                    </span>
+                  </div>
+                  <h3>Where will it route?</h3>
+                  <p>Try a simulated request or type your own prompt for a live provider.</p>
+                </div>
+
+                <button type="button" class="mobile-only request-trace" id="requestTrace" data-sheet="requestDetails" aria-haspopup="dialog">
+                  <span class="trace-heading">Request trace <span>Details</span></span>
+                  <span class="trace-nodes">
+                    <span class="trace-node">
+                      <svg class="m-icon" aria-hidden="true"><use href="#i-terminal"/></svg>
+                      <strong>Request</strong><span id="traceRequest">Sending</span>
+                    </span>
+                    <span class="trace-node">
+                      <svg class="m-icon" aria-hidden="true"><use href="#i-cache"/></svg>
+                      <strong id="traceCache">Cache</strong><span id="traceOutcome">Checking</span>
+                    </span>
+                    <span class="trace-node">
+                      <svg class="m-icon" aria-hidden="true"><use href="#i-server"/></svg>
+                      <strong id="traceProvider">Provider</strong><span id="traceRoute">Routing…</span>
+                    </span>
+                  </span>
+                </button>
+
+                <div class="experiment-pills" role="group" aria-label="Simulated requests">
+                  <span class="mobile-only preset-label">Demo</span>
+                  <button type="button" class="exp-pill" id="presetAskBtn"><span class="desktop-only">Demo question</span><span class="mobile-only">Ask</span></button>
+                  <button type="button" class="exp-pill exp-accent" id="presetParaphraseBtn"><span class="desktop-only">Demo paraphrase</span><span class="mobile-only">Paraphrase</span></button>
+                  <button type="button" class="exp-pill" id="presetOutageBtn"><span class="desktop-only">Simulate outage</span><span class="mobile-only">Outage</span></button>
                 </div>
 
                 <form id="chatForm" class="studio-form">
                   <div>
-                    <textarea id="promptInput" rows="3" maxlength="2000"
+                    <textarea id="promptInput" rows="3" maxlength="2000" aria-label="Prompt"
                       placeholder="Ask a live model a question..." aria-describedby="chatModeNote"></textarea>
                     <div class="char-counter" id="promptCharCounter">0 / 2,000</div>
                     <p class="pane-hint" id="chatModeNote" aria-live="polite">Live requests use anonymous model providers. Web search is unavailable.</p>
                   </div>
 
                   <div class="studio-controls">
+                    <button type="button" class="mobile-only" id="routingToggle" data-sheet="routingOptions" aria-haspopup="dialog">
+                      <svg class="m-icon" aria-hidden="true"><use href="#i-settings"/></svg>
+                      <span id="routingLabel">Live models</span>
+                    </button>
+                    <div id="routingOptions" aria-label="Routing options">
+                    <div class="mobile-only sheet-heading">
+                      <h3>Routing options</h3>
+                      <button type="button" class="icon-action" data-close-sheet aria-label="Close settings"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                    </div>
+                    <label class="mobile-only" for="modelSelect">Route or provider</label>
                     <select id="modelSelect" title="Routing mode or provider">
                       <option value="omniroute/keyless">Live models (no API key)</option>
                       <option value="omniroute/demo">Simulated demo</option>
@@ -734,14 +857,22 @@
                       <input type="checkbox" id="streamToggle" checked />
                       <span>Stream</span>
                     </label>
+                    <button type="button" class="mobile-only mobile-primary" data-close-sheet>Done</button>
+                    </div>
 
                     <button type="submit" class="btn-vermilion" id="sendChatBtn">
                       Send <kbd title="Enter sends · Ctrl/Cmd+Enter also submits">&crarr;</kbd>
+                      <svg class="mobile-only m-icon" aria-hidden="true"><use href="#i-arrow"/></svg>
                     </button>
                   </div>
                 </form>
 
                 <div class="response-card">
+                  <div class="mobile-only request-copy">
+                    <span id="mobileRequestType"></span>
+                    <p id="mobileQuestion"></p>
+                    <div class="mobile-result-title" role="status"><strong id="mobileAnswerType"></strong><span id="mobileProvider"></span></div>
+                  </div>
                   <div class="resp-card-head">
                     <span class="pane-label">Response</span>
                     <span id="respCacheBadge"><span class="status-badge">Ready</span></span>
@@ -752,6 +883,8 @@
                   <div class="resp-card-foot" id="respTelemetryFoot">
                     <span>Waiting for request</span>
                   </div>
+                  <div class="mobile-only" id="mobileTelemetry"></div>
+                  <button type="button" id="trySimulated" class="mobile-only" hidden>Try simulated</button>
                 </div>
               </div>
             </div>
@@ -759,27 +892,33 @@
 
           <!-- Tab 2: Compare -->
           <div class="tab-view" id="view-compare">
-            <form id="arenaForm" class="raycast-cmd-bar">
+              <div class="compare-inputs">
+              <form id="arenaForm" class="raycast-cmd-bar">
               <span class="cmd-search-ico">&#8981;</span>
               <input type="text" id="arenaPromptInput" maxlength="2000"
                 value="Explain sliding-window circuit breakers in two sentences."
                 placeholder="Enter a prompt to compare providers..." />
-              <button type="submit" class="btn-vermilion" id="runArenaBtn">Run comparison</button>
+              <textarea class="mobile-only" id="mobileComparePrompt" maxlength="2000" rows="2" aria-label="Comparison prompt" placeholder="Enter a prompt to compare providers…"></textarea>
+                <button type="submit" class="btn-vermilion" id="runArenaBtn"><span class="desktop-only">Run comparison</span><span class="mobile-only" id="mobileCompareLabel">Compare</span></button>
             </form>
             <label class="inline-check hidden">
               <input type="checkbox" id="compareIncludeLive" form="arenaForm" />
-              <span>Include live providers</span>
+                <span>Include live<span class="desktop-only"> providers</span></span>
             </label>
+              <span class="mobile-only" id="comparePool"></span>
+              </div>
 
             <div id="compareEmptyState" class="compare-empty-card">
-              <h4>No comparison run yet</h4>
-              <p>Send one prompt concurrently to compare latency, throughput, and estimated cost. The public demo uses built-in simulators by default.</p>
+                <h4 class="desktop-only">No comparison run yet</h4>
+                <h4 class="mobile-only">Which model answers first?</h4>
+              <p class="desktop-only">Send one prompt concurrently to compare latency, throughput, and estimated cost. The public demo uses built-in simulators by default.</p>
+              <p class="mobile-only">Send the same prompt to each provider. Compare their answers, speed and cost.</p>
               <button type="button" class="btn-vermilion" id="emptyCompareBtn">Run comparison</button>
             </div>
 
             <div id="compareResultsWrap" class="hidden">
               <div class="pane-head">
-                <span class="pane-label">Provider race results</span>
+                  <span class="pane-label"><span class="desktop-only">Provider race results</span><span class="mobile-only">Results</span></span>
                 <span class="pane-hint mono" id="arenaWallTime"></span>
               </div>
 
@@ -832,7 +971,7 @@
 
             <div class="cache-bar-panel">
               <div class="pane-head">
-                <span class="pane-label">Traffic breakdown</span>
+                <span class="pane-label"><span class="desktop-only">Traffic breakdown</span><span class="mobile-only">Cache traffic</span></span>
                 <button type="button" class="btn-danger-xs" id="purgeCacheBtn">Clear my cache</button>
               </div>
               <div class="seg-progress">
@@ -848,8 +987,8 @@
 
               <div class="threshold-row">
                 <div>
-                  <label for="tauSlider">Cosine threshold &tau; = <strong id="tauVal">0.78</strong></label>
-                  <div class="pane-hint">Lower &tau; &rarr; more hits, higher risk of a wrong cached answer</div>
+                  <label for="tauSlider"><span class="desktop-only">Cosine threshold &tau; = </span><span class="mobile-only">Similarity threshold</span><strong id="tauVal">0.78</strong></label>
+                  <div class="pane-hint"><span class="desktop-only">Lower &tau; &rarr; more hits, higher risk of a wrong cached answer</span><span class="mobile-only">Lower values allow more matches and raise the risk of reusing the wrong answer.</span></div>
                 </div>
                 <input type="range" id="tauSlider" min="0.50" max="0.98" step="0.01" value="0.78" />
                 <label class="tenant-inline">
@@ -861,8 +1000,9 @@
 
             <div class="cache-log-panel">
               <div class="pane-head">
-                <span class="pane-label">Cache log</span>
-                <span class="pane-hint">Session intercepts</span>
+                  <span class="pane-label"><span class="desktop-only">Cache log</span><span class="mobile-only">Recent requests</span></span>
+                  <span class="pane-hint desktop-only">Session intercepts</span>
+                  <button type="button" class="mobile-only" data-sheet="logsDrawer">View log</button>
               </div>
               <div id="cacheHitLog">
                 <div class="compare-empty-card">
@@ -878,8 +1018,8 @@
           <div class="tab-view" id="view-providers">
             <div class="pane-head">
               <div>
-                <span class="pane-label">Active providers</span>
-                <span class="pane-hint" style="margin-left: 8px;">Outages simulated here stay isolated to your session</span>
+                  <span class="pane-label desktop-only">Active providers</span>
+                <span class="pane-hint" style="margin-left: 8px;"><span class="desktop-only">Outages simulated here stay isolated to your session</span><span class="mobile-only">Simulated outages affect only your session.</span></span>
               </div>
               <button type="button" class="btn-subtle-xs" id="resetAllCircuitsBtn" disabled title="All circuits are currently closed">Reset all circuits</button>
             </div>
@@ -911,14 +1051,16 @@
           <div class="tab-view" id="view-connect">
             <div class="sdk-split">
               <div class="sdk-code-card">
-                <div class="sdk-tabs" id="codeTabs" role="tablist" aria-label="Connect SDK language tabs">
+                  <h3 class="mobile-only">SDK setup</h3>
+                  <div class="sdk-tabs" id="codeTabs" role="tablist" aria-label="Connect SDK language tabs">
                   <button type="button" class="sdk-tab active" data-lang="python" role="tab" aria-selected="true">Python</button>
                   <button type="button" class="sdk-tab" data-lang="node" role="tab" aria-selected="false">TypeScript</button>
                   <button type="button" class="sdk-tab" data-lang="curl" role="tab" aria-selected="false">cURL</button>
                   <button type="button" class="sdk-tab" data-lang="cursor" role="tab" aria-selected="false">Cursor</button>
-                  <button type="button" class="btn-subtle-xs ml-auto" id="copyCodeBtn">Copy</button>
+                  <button type="button" class="btn-subtle-xs ml-auto" id="copyCodeBtn" aria-label="Copy code"><span class="desktop-only">Copy</span><svg class="mobile-only m-icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
                 </div>
-                <pre class="sdk-pre"><code id="codeBlock"></code></pre>
+                <pre class="sdk-pre" id="sdkSample"><code id="codeBlock"></code></pre>
+                <button type="button" class="mobile-only" id="expandSample" aria-expanded="false" aria-controls="sdkSample">Show full code</button>
               </div>
 
               <div class="sdk-auth-card">
@@ -929,7 +1071,7 @@
                   <span>OpenAI base URL</span>
                   <div style="display:flex;gap:6px;">
                     <input type="text" id="sdkBaseUrlField" class="mono" style="flex:1;min-width:0;" readonly />
-                    <button type="button" class="btn-subtle-xs" id="copyBaseUrlBtn">Copy</button>
+                    <button type="button" class="btn-subtle-xs" id="copyBaseUrlBtn" aria-label="Copy base URL"><span class="desktop-only">Copy</span><svg class="mobile-only m-icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
                   </div>
                 </label>
 
@@ -940,11 +1082,12 @@
                 <div class="connect-test-result hidden" id="connectTestResult"></div>
 
                 <label class="field-stack">
-                  <span>Bearer key (optional in demo)</span>
+                  <span>Bearer key <span class="optional-label">(optional in demo)</span></span>
                   <input type="password" id="apiKeyInput" placeholder="Not required in demo mode" autocomplete="off" />
                 </label>
 
-                <div class="sdk-links">
+                  <button type="button" class="mobile-only" id="showEndpoints" aria-controls="apiEndpoints" aria-expanded="false">API endpoints</button>
+                  <div class="sdk-links" id="apiEndpoints">
                   <a href="/healthz" target="_blank" rel="noopener">/healthz</a>
                   <a href="/readyz" target="_blank" rel="noopener">/readyz</a>
                   <a href="/v1/models" target="_blank" rel="noopener">/v1/models</a>
@@ -955,7 +1098,11 @@
           </div>
 
           <!-- Collapsible Logs Drawer (closed by default, streams real requests) -->
-          <div class="logs-drawer is-closed" id="logsDrawer">
+          <div class="logs-drawer is-closed" id="logsDrawer" aria-label="Request logs">
+            <div class="mobile-only sheet-heading">
+              <h3>Request logs</h3>
+              <button type="button" class="icon-action" data-close-sheet aria-label="Close logs"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
             <button type="button" class="logs-drawer-bar" id="logsToggleBtn" aria-expanded="false" aria-controls="logsDrawerBody">
               <span>Logs <span class="mono" style="color:var(--ink-3);" id="logsCount">(0)</span></span>
               <span class="mono" style="color:var(--ink-3);" id="logsToggleLabel">Open</span>
@@ -968,16 +1115,29 @@
         </div>
       </div>
     </div>
+    <nav class="mobile-bottom-bar" aria-label="Mobile console navigation">
+      <button type="button" class="mnav-btn active" data-tab="playground" aria-current="page" aria-controls="view-playground">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+        Playground
+      </button>
+      <button type="button" class="mnav-btn" data-tab="compare" aria-controls="view-compare">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17m-5-5 5 5-5 5M21 16H4m5-5-5 5 5 5"/></svg>
+        Compare
+      </button>
+      <button type="button" class="mnav-btn" data-tab="cache" aria-controls="view-cache">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/></svg>
+        Cache
+      </button>
+      <button type="button" class="mnav-btn" data-tab="providers" aria-controls="view-providers">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1m-1 11h1"/></svg>
+        Providers
+      </button>
+      <button type="button" class="mnav-btn" data-tab="connect" aria-controls="view-connect">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+        Connect
+      </button>
+    </nav>
   </section>
-
-  <!-- Mobile Bottom Tab Bar (appears at <768px when console is in view) -->
-  <nav class="mobile-bottom-bar" aria-label="Mobile console navigation">
-    <button type="button" class="mnav-btn active" data-tab="playground">Playground</button>
-    <button type="button" class="mnav-btn" data-tab="compare">Compare</button>
-    <button type="button" class="mnav-btn" data-tab="cache">Cache</button>
-    <button type="button" class="mnav-btn" data-tab="providers">Providers</button>
-    <button type="button" class="mnav-btn" data-tab="connect">Connect</button>
-  </nav>
 
   <!-- Connect In One Line Section -->
   <section class="landing-code-section" id="landing-code">
@@ -988,7 +1148,8 @@
           <span class="arch-index">03 / OpenAI wire integration</span>
           <h2>Connect in one line</h2>
         </div>
-        <p>Use your existing OpenAI client or point Cursor directly at the gateway &mdash; zero wrapper SDKs required.</p>
+        <p class="desktop-only">Use your existing OpenAI client or point Cursor directly at the gateway &mdash; zero wrapper SDKs required.</p>
+          <p class="mobile-only">Keep your OpenAI client. Change the base URL to send requests through OmniRoute.</p>
       </div>
 
       <div class="arch-chassis landing-connect-chassis">
@@ -998,7 +1159,7 @@
           <button type="button" class="sdk-tab" data-landing-lang="node" role="tab" aria-selected="false">TypeScript</button>
           <button type="button" class="sdk-tab" data-landing-lang="curl" role="tab" aria-selected="false">cURL</button>
           <button type="button" class="sdk-tab" data-landing-lang="cursor" role="tab" aria-selected="false">Cursor</button>
-          <button type="button" class="btn-subtle-xs ml-auto" id="landingCopyCodeBtn">Copy</button>
+          <button type="button" class="btn-subtle-xs ml-auto" id="landingCopyCodeBtn" aria-label="Copy code"><span class="desktop-only">Copy</span><svg class="mobile-only m-icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
         </div>
         <div class="landing-code-body">
           <pre class="sdk-pre"><code id="landingCodeBlock"></code></pre>
@@ -1015,7 +1176,8 @@
         <div class="landing-arch-head">
           <div>
             <span class="arch-index">04 / Under the hood</span>
-            <h3>Architecture &amp; embedder notes</h3>
+            <h3 class="desktop-only">Architecture &amp; embedder notes</h3>
+          <h3 class="mobile-only">Inside the gateway</h3>
           </div>
           <span class="arch-live-tag"><span class="ok-dot"></span>Single Go binary</span>
         </div>
@@ -1132,6 +1294,49 @@
     </div>
   </footer>
 
+  <!-- Mobile menus and detail sheets -->
+  <div class="mobile-only mobile-menu" id="mobileMenu" aria-label="Navigation">
+    <div class="sheet-heading">
+      <h3>OmniRoute</h3>
+      <button type="button" class="icon-action" data-close-sheet aria-label="Close menu"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <a href="#console" data-jump-tab="playground">Playground</a>
+    <button type="button" data-tour>Guided walkthrough</button>
+    <a href="#console" data-jump-tab="compare">Compare providers</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#landing-code">Connect</a>
+    <a href="/product-guide" target="_blank" rel="noopener">Product Guide &#8599;</a>
+    <a href="https://github.com/nikhilsaxena04/OmniRoute-Multi-Provider-LLM-Gateway" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
+    <button type="button" data-theme-toggle>Switch theme</button>
+  </div>
+  <div class="mobile-only mobile-menu" id="workspaceMenu" aria-label="Workspace">
+    <div class="sheet-heading">
+      <h3>Workspace</h3>
+      <button type="button" class="icon-action" data-close-sheet aria-label="Close menu"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <span id="workspaceSession"></span>
+    <button type="button" data-tour>Guided walkthrough</button>
+    <button type="button" data-sheet="playgroundGraphPane">Live routing graph</button>
+    <button type="button" data-sheet="logsDrawer">Request logs</button>
+    <button type="button" id="mobileCommands">Search commands</button>
+    <button type="button" data-open-film>Watch 43s demo</button>
+    <button type="button" data-theme-toggle>Switch theme</button>
+  </div>
+  <div id="requestDetails" class="mobile-only" aria-label="Request details">
+    <div class="sheet-heading">
+      <h3>Request details</h3>
+      <button type="button" class="icon-action" data-close-sheet aria-label="Close request details"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <p id="traceSource"></p>
+    <ol class="trace-timeline">
+      <li><strong id="detailRequest"></strong><span>POST /v1/chat/completions</span></li>
+      <li><strong id="detailCache"></strong><span id="detailMatch"></span></li>
+      <li><strong id="detailProvider"></strong><span id="detailRoute"></span></li>
+    </ol>
+    <dl id="traceMetrics"></dl>
+    <button type="button" class="graph-link" data-sheet="playgroundGraphPane">Open full routing graph</button>
+  </div>
+
   <!-- Command Palette Modal -->
   <div class="cmdk-backdrop hidden" id="cmdkModal" role="dialog" aria-modal="true" aria-label="Command Palette">
     <div class="cmdk-box">
@@ -1144,6 +1349,7 @@
           </svg>
         </span>
         <input type="text" id="cmdkInput" placeholder="Search commands, routes, or providers..." autocomplete="off" />
+        <button type="button" class="mobile-only icon-action" id="closeCmdK" aria-label="Close command palette"><svg class="m-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
         <kbd class="kbd-sculpt">ESC</kbd>
       </div>
       <div class="cmdk-list" id="cmdkList"></div>
@@ -1187,8 +1393,9 @@
   </div>
 
   <script src="/ui/ui_kit.js?v=63"></script>
-  <script src="/ui/bg_cinema.js?v=63"></script>
-  <script src="/ui/app.js?v=63"></script>
+  <script src="/ui/bg_cinema.js?v=64"></script>
+  <script src="/ui/mobile.js?v=64"></script>
+  <script src="/ui/app.js?v=64"></script>
 </body>
 
 </html>

@@ -1,5 +1,7 @@
 (() => {
   const UI = window.OmniUI;
+  const mobile = window.OmniMobile;
+  const phone = mobile.phone;
   const origin = window.location.origin;
   const v1Base = `${origin}/v1`;
   const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
@@ -81,6 +83,8 @@
 
     arenaForm: document.getElementById("arenaForm"),
     arenaPromptInput: document.getElementById("arenaPromptInput"),
+    mobileComparePrompt: document.getElementById("mobileComparePrompt"),
+    mobileCompareLabel: document.getElementById("mobileCompareLabel"),
     runArenaBtn: document.getElementById("runArenaBtn"),
     emptyCompareBtn: document.getElementById("emptyCompareBtn"),
     compareEmptyState: document.getElementById("compareEmptyState"),
@@ -155,12 +159,12 @@
   }
 
   // Theme switching (obsidian <-> daylight)
-  if (els.topThemeBtn) {
-    els.topThemeBtn.addEventListener("click", () => {
+  document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
+    button.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme");
       UI.applyTheme(cur === "daylight" ? "obsidian" : "daylight", true);
     });
-  }
+  });
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.addEventListener("click", () => UI.applyTheme(btn.getAttribute("data-set-theme"), true));
   });
@@ -190,7 +194,7 @@
     topNavWrap.style.setProperty("--nav-p", navP.toFixed(4));
   }
 
-  // Scroll reveal + mobile console visibility observer
+  // Scroll reveal
   const revealObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -200,19 +204,6 @@
     { threshold: 0.08 }
   );
   document.querySelectorAll(".reveal").forEach((el) => revealObserver.observe(el));
-
-  const consoleSection = document.getElementById("console");
-  if (consoleSection) {
-    const consoleObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          document.body.classList.toggle("console-in-view", entry.isIntersecting);
-        });
-      },
-      { threshold: 0.06 }
-    );
-    consoleObserver.observe(consoleSection);
-  }
 
   // Hero Base URL copy pill
   if (els.heroCliCopy) {
@@ -242,7 +233,9 @@
     document.querySelectorAll(".snav-item, .mnav-btn").forEach((btn) => {
       const active = btn.getAttribute("data-tab") === tab;
       btn.classList.toggle("active", active);
-      if (active && window.innerWidth <= 1040 && btn.scrollIntoView) {
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+      if (active && !phone.matches && window.innerWidth <= 1040 && btn.scrollIntoView) {
         btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
       }
     });
@@ -250,13 +243,16 @@
       view.classList.toggle("active", view.id === `view-${tab}`);
     });
     if (tab === "compare" && hasCompareRun) renderSparkline();
+    mobile.onTab(tab);
   }
 
-  document.querySelectorAll(".snav-item, .mnav-btn").forEach((btn) => {
+  document.querySelectorAll(".snav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
   });
   document.querySelectorAll("[data-jump-tab]").forEach((link) => {
-    link.addEventListener("click", () => switchTab(link.getAttribute("data-jump-tab")));
+    link.addEventListener("click", () => {
+      if (!phone.matches) switchTab(link.getAttribute("data-jump-tab"));
+    });
   });
 
   // Collapsible Logs Drawer (closed by default, streams real requests)
@@ -347,6 +343,7 @@
 
       if (els.sessionModeLabel) {
         els.sessionModeLabel.textContent = data.demo_mode ? "Demo · your session" : "Local · session";
+        document.getElementById("workspaceSession").textContent = els.sessionModeLabel.textContent;
       }
 
       const healthyCount = providers.filter((p) => p.state !== "OPEN").length;
@@ -354,6 +351,8 @@
       if (els.appHealthy) els.appHealthy.textContent = ratio;
       if (els.sidebarHealthPill) els.sidebarHealthPill.textContent = ratio;
       const simulators = providers.filter(isSimulated);
+      document.getElementById("comparePool").textContent = simulators.length === providers.length && providers.length
+        ? "Simulators" : "All providers";
       if (includeLive) {
         includeLive.closest("label").classList.toggle("hidden",
           !publicDemoMode || !!els.apiKeyInput?.value.trim() || simulators.length === 0 || simulators.length === providers.length);
@@ -442,13 +441,14 @@
   }
 
   // Curved Circuit Tree Branches (preserving commit 0bbf607 aesthetics + friendly names & real p50)
+  let graphHTML = "";
   function renderLiveProviderGraph(providers) {
     if (!els.liveProviderGraph) return;
     if (!providers.length) {
       els.liveProviderGraph.innerHTML = `<div class="loading-row">No active providers.</div>`;
       return;
     }
-    els.liveProviderGraph.innerHTML = providers
+    const html = providers
       .map((p) => {
         const isOpen = p.state === "OPEN";
         const isHalf = p.state === "HALF_OPEN";
@@ -478,6 +478,9 @@
       })
       .join("");
 
+    if (html === graphHTML && els.liveProviderGraph.querySelector(".prov-branch-row")) return;
+    graphHTML = html;
+    els.liveProviderGraph.innerHTML = html;
     els.liveProviderGraph.querySelectorAll("[data-circuit-prov]").forEach((btn) => {
       btn.addEventListener("click", () => {
         toggleCircuit(btn.getAttribute("data-circuit-prov"), btn.getAttribute("data-circuit-act"));
@@ -485,9 +488,10 @@
     });
   }
 
+  let providersHTML = "";
   function renderProvidersTable(providers, skipped) {
     if (!els.circuitsTable) return;
-    els.circuitsTable.innerHTML = providers
+    const html = providers
       .map((p) => {
         const isOpen = p.state === "OPEN";
         const isHalf = p.state === "HALF_OPEN";
@@ -506,13 +510,14 @@
           <tr>
             <td>
               <div class="prov-friendly">${UI.escapeHTML(p.display_name || p.name)}</div>
-              <div class="prov-model-sub">${UI.escapeHTML(p.model_id)} &middot; ${UI.escapeHTML(p.tier || p.type)}</div>
+              <div class="prov-model-sub">${UI.escapeHTML(p.model_id)}<span class="desktop-only"> &middot; ${UI.escapeHTML(p.tier || p.type)}</span></div>
             </td>
             <td>${badge}</td>
-            <td class="mono">${UI.formatCount(p.calls || 0)}</td>
-            <td class="mono">${latCell}</td>
-            <td class="mono">${price}</td>
+            <td class="mono" data-label="Calls">${UI.formatCount(p.calls || 0)}</td>
+            <td class="mono" data-label="p50 / p95">${latCell}</td>
+            <td class="mono" data-label="$/1M tokens">${price}</td>
             <td>
+              <button type="button" class="mobile-only provider-metrics" aria-expanded="false">Metrics</button>
               <button type="button" class="trip-btn" data-op-prov="${UI.escapeHTML(p.name)}" data-op-act="${action}">
                 ${isOpen ? "Restore" : "Simulate outage"}
               </button>
@@ -521,11 +526,16 @@
       })
       .join("");
 
-    els.circuitsTable.querySelectorAll("[data-op-prov]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        toggleCircuit(btn.getAttribute("data-op-prov"), btn.getAttribute("data-op-act"));
-      });
-    });
+    // Keep rows stable during polling, including an open metrics disclosure.
+    if (html !== providersHTML) {
+      const expanded = new Set([...els.circuitsTable.querySelectorAll('[aria-expanded="true"]')]
+        .map((btn) => btn.nextElementSibling.dataset.opProv));
+      providersHTML = html;
+      els.circuitsTable.innerHTML = html;
+      for (const btn of els.circuitsTable.querySelectorAll("[data-op-prov]")) {
+        if (expanded.has(btn.dataset.opProv)) btn.previousElementSibling.setAttribute("aria-expanded", "true");
+      }
+    }
 
     const openProvs = providers.filter((p) => p.state !== "CLOSED");
     if (els.resetAllCircuitsBtn) {
@@ -558,12 +568,22 @@
     }
   }
 
+  els.circuitsTable.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-op-prov]");
+    if (button) toggleCircuit(button.dataset.opProv, button.dataset.opAct);
+  });
+
   function updateChatModeNote() {
     if (!chatModeNote || !els.modelSelect) return;
     const model = els.modelSelect.value;
     const provider = knownProviders.find((p) => p.name === model);
+    const shortName = provider?.display_name || els.modelSelect.selectedOptions[0]?.text.split(" (")[0] || model;
+    document.getElementById("routingLabel").textContent = shortName;
+    document.getElementById("routingToggle").setAttribute("aria-label", "Routing options, " + shortName);
     if (model === keylessModel) {
-      chatModeNote.textContent = "Sends your prompt to an anonymous live provider. Avoid sharing private information. Responses may queue. Web search is unavailable.";
+      chatModeNote.textContent = phone.matches
+        ? "Avoid private information with anonymous providers."
+        : "Sends your prompt to an anonymous live provider. Avoid sharing private information. Responses may queue. Web search is unavailable.";
     } else if (model === simulatorModel || (provider && isSimulated(provider))) {
       chatModeNote.textContent = "Uses scripted demo answers to show routing, cache reuse and failover.";
     } else if (provider) {
@@ -579,6 +599,7 @@
     updateChatModeNote();
   }
 
+  let lastModelOptions = "";
   function syncModelDropdown(providers) {
     if (!els.modelSelect) return;
     const cur = els.modelSelect.value;
@@ -592,7 +613,11 @@
       ...providers.map((p) => `<option value="${UI.escapeHTML(p.name)}">${UI.escapeHTML(p.display_name || p.name)}${isSimulated(p) ? " · simulated" : ""} (${UI.escapeHTML(p.model_id)})</option>`),
       `</optgroup>`,
     ];
-    els.modelSelect.innerHTML = opts.join("");
+    // Don't interrupt an open native picker on each stats refresh.
+    const html = opts.join("");
+    if (lastModelOptions === html) return;
+    lastModelOptions = html;
+    els.modelSelect.innerHTML = html;
     if ([...els.modelSelect.options].some((o) => o.value === cur)) {
       els.modelSelect.value = cur;
     }
@@ -600,6 +625,7 @@
   }
 
   els.modelSelect?.addEventListener("change", updateChatModeNote);
+  phone.addEventListener("change", updateChatModeNote);
   updateChatModeNote();
 
   async function toggleCircuit(provider, action) {
@@ -619,10 +645,12 @@
       return false;
     }
     const friendly = knownProviders.find((p) => p.name === provider)?.display_name || provider;
-    UI.showToast(
-      action === "trip" ? `Opened the circuit for ${friendly}` : `Reset the circuit for ${friendly}`,
-      action === "trip" ? "info" : "success"
-    );
+    if (!phone.matches || (!guidedDemoRunning && !els.presetOutageBtn.disabled)) {
+      UI.showToast(
+        action === "trip" ? `Opened the circuit for ${friendly}` : `Reset the circuit for ${friendly}`,
+        action === "trip" ? "info" : "success"
+      );
+    }
     await refreshStatus();
     return true;
   }
@@ -663,12 +691,13 @@
   function updateCharCounter() {
     if (!els.promptInput || !els.promptCharCounter) return;
     els.promptCharCounter.textContent = `${els.promptInput.value.length} / 2,000`;
+    els.chatForm.classList.toggle("near-limit", els.promptInput.value.length > 1800);
   }
   if (els.promptInput) {
     updateCharCounter();
     els.promptInput.addEventListener("input", updateCharCounter);
     els.promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (!phone.matches || e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         els.chatForm.requestSubmit();
       }
@@ -676,27 +705,24 @@
   }
 
   // Playground preset chips
-  if (els.presetAskBtn) {
-    els.presetAskBtn.addEventListener("click", () => {
-      els.promptInput.value = "What HTTP status code means Too Many Requests?";
-      updateCharCounter();
-      pickChatModel(simulatorModel);
-      els.cachePolicySelect.value = "";
-      els.chatForm.requestSubmit();
-    });
+  const seedQuestion = "What HTTP status code means Too Many Requests?";
+  const paraphrase = "Which HTTP code is returned when rate limiting / too many requests?";
+  function chatBusy() {
+    return guidedDemoRunning || els.sendChatBtn.disabled || els.presetOutageBtn.disabled;
   }
-  if (els.presetParaphraseBtn) {
-    els.presetParaphraseBtn.addEventListener("click", () => {
-      els.promptInput.value = "Which HTTP code is returned when rate limiting / too many requests?";
-      updateCharCounter();
-      pickChatModel(simulatorModel);
-      els.cachePolicySelect.value = "";
-      els.chatForm.requestSubmit();
+  for (const [button, prompt] of [[els.presetAskBtn, seedQuestion], [els.presetParaphraseBtn, paraphrase]]) {
+    button.addEventListener("click", () => {
+      if (chatBusy()) return;
+      if (!phone.matches) {
+        pickChatModel(simulatorModel);
+        els.cachePolicySelect.value = "";
+      }
+      dispatchChat({ prompt, model: simulatorModel, cacheDir: "", preset: button });
     });
   }
   if (els.presetOutageBtn) {
     els.presetOutageBtn.addEventListener("click", async () => {
-      if (guidedDemoRunning || els.sendChatBtn.disabled || els.presetOutageBtn.disabled) return;
+      if (chatBusy()) return;
       if (publicDemoMode && els.apiKeyInput?.value.trim()) {
         UI.showToast("Clear the API key to simulate an outage in your demo session.", "warn");
         return;
@@ -708,13 +734,20 @@
         return;
       }
       els.presetOutageBtn.disabled = true;
+      const prompt = "Explain sliding-window circuit breakers in two sentences.";
+      mobile.beginTrace(prompt, true, els.presetOutageBtn);
+      if (phone.matches) els.chatOutput.textContent = "";
       try {
         if (await toggleCircuit(target, "trip")) {
           await dispatchChat({
             model: target,
-            prompt: "Explain sliding-window circuit breakers in two sentences.",
+            prompt,
+            preset: els.presetOutageBtn,
             cacheDir: "bypass",
           });
+        } else {
+          mobile.failTrace("The circuit could not be opened.");
+          els.chatOutput.textContent = "Could not open the simulator circuit. Try again.";
         }
       } finally {
         await toggleCircuit(target, "reset");
@@ -727,7 +760,7 @@
   async function dispatchChat(opts = {}) {
     const prompt = (opts.prompt ?? els.promptInput.value).trim();
     if (!prompt) return null;
-    if (opts.prompt !== undefined) {
+    if (opts.prompt !== undefined && !phone.matches) {
       els.promptInput.value = prompt;
       updateCharCounter();
     }
@@ -737,6 +770,12 @@
     const cacheDir = model === keylessModel ? "bypass" : (opts.cacheDir ?? els.cachePolicySelect.value);
     const tenant = (els.tenantInput ? els.tenantInput.value.trim() : "") || "demo-workspace";
     const tau = els.tauSlider ? els.tauSlider.value : "0.78";
+    const simulated = model === simulatorModel || knownProviders.some((p) => p.name === model && isSimulated(p));
+    const trySimulated = simulated ? null : () => {
+      if (!chatBusy()) dispatchChat({ prompt, model: simulatorModel, cacheDir: "" });
+    };
+    if (phone.matches && !guidedDemoRunning) els.promptInput.blur();
+    mobile.beginTrace(prompt, simulated, opts.preset);
 
     const extraHeaders = {
       "X-OmniRoute-Tenant": tenant,
@@ -777,6 +816,7 @@
         try { errJson = await res.json(); } catch {}
         const retrySec = Number(errJson?.error?.retry_after_seconds || res.headers.get("Retry-After") || 0);
         const retryHint = retrySec > 0 ? `Retry in ~${retrySec}s.` : "Please wait a few seconds and retry.";
+        mobile.failTrace(retryHint, null, "HTTP 429");
         els.respCacheBadge.innerHTML = UI.statusBadgeHTML("warn", "Rate limited (429)");
         els.chatOutput.innerHTML = `
           <div class="rate-limit-card">
@@ -842,6 +882,7 @@
                 clearInterval(waitTimer);
                 const ttftMs = performance.now() - t0;
                 els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Streaming");
+                document.getElementById("mobileAnswerType").textContent = "Streaming…";
                 els.respTelemetryFoot.innerHTML = `<span>First text in ${UI.formatMs(ttftMs)}</span>`;
               }
               streamedText += delta;
@@ -857,8 +898,22 @@
       }
 
       const clientMs = Math.max(0.1, performance.now() - t0);
-      return recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason);
+      const result = recordDispatchTelemetry(prompt, meta, res.headers, clientMs, cacheDir, finishReason);
+      mobile.settleTrace(result, tau);
+      if (phone.matches && opts.prompt === undefined && els.promptInput.value.trim() === prompt) {
+        els.promptInput.value = "";
+        updateCharCounter();
+      }
+      return result;
     } catch (err) {
+      if (opts.signal?.aborted) {
+        els.chatOutput.textContent = "Walkthrough stopped.";
+        els.respCacheBadge.innerHTML = UI.statusBadgeHTML("miss", "Canceled");
+        els.respTelemetryFoot.textContent = "";
+        mobile.failTrace("Walkthrough stopped.", null, "Canceled");
+        return null;
+      }
+      mobile.failTrace(err.message, trySimulated);
       const errorTitle = model === keylessModel ? "Live request failed" : "Request failed";
       els.respCacheBadge.innerHTML = UI.statusBadgeHTML("error", errorTitle);
       els.chatOutput.innerHTML = `
@@ -909,7 +964,8 @@
     const cost = telemetryNumber(meta?.cost_usd ?? headers.get("X-OmniRoute-Cost-USD"));
     const saved = telemetryNumber(meta?.cost_saved_usd ?? headers.get("X-OmniRoute-Cost-Saved-USD"));
     const failovers = meta?.failover_count ?? parseInt(headers.get("X-OmniRoute-Failover-Count") || "0", 10);
-    const ms = meta?.latency_ms !== undefined ? meta.latency_ms : clientMs;
+    const serverMs = telemetryNumber(meta?.latency_ms ?? headers.get("X-OmniRoute-Latency-Ms"));
+    const ms = serverMs ?? clientMs;
     const isHit = cacheState === "EXACT_HIT" || cacheState === "SEMANTIC_HIT";
 
     lastRoutedProvider = prov;
@@ -945,20 +1001,24 @@
       cacheHitSamples.shift();
     }
 
-    return { cacheState, label, score, outcome, isHit, prov, friendly, mod, sim, cost, saved, failovers, ms };
+    return { cacheState, label, score, outcome, isHit, prov, friendly, mod, sim, cost, saved, failovers, ms, serverMs, source, finishReason };
   }
 
   if (els.chatForm) {
     els.chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      dispatchChat();
+      if (!chatBusy()) dispatchChat();
     });
   }
 
   // Cache Hit Log Table
+  let lastChatLog = "";
   function renderCacheHitLog() {
     if (!els.cacheHitLog) return;
-    const chatEvents = sessionEvents.filter((e) => e.route === "/v1/chat/completions" && e.status < 400);
+    const chatEvents = sessionEvents.filter((e) => e.route === "/v1/chat/completions" && e.status < 400).slice(0, 20);
+    const log = JSON.stringify(chatEvents);
+    if (log === lastChatLog) return;
+    lastChatLog = log;
     if (!chatEvents.length) {
       els.cacheHitLog.innerHTML = `
         <div class="compare-empty-card">
@@ -985,7 +1045,6 @@
           </thead>
           <tbody>
             ${chatEvents
-              .slice(0, 20)
               .map((ev) => {
                 const isHit = ev.cache === "EXACT_HIT" || ev.cache === "SEMANTIC_HIT";
                 const similarity = ev.cache === "SEMANTIC_HIT" ? telemetryNumber(ev.similarity) : null;
@@ -995,10 +1054,10 @@
                 const badge = UI.statusBadgeHTML(kind, cacheOutcomeLabel(ev.cache));
                 return `
                   <tr>
-                    <td>${UI.escapeHTML(ev.prompt || "—")}</td>
-                    <td style="color:var(--ink-2);">${UI.escapeHTML(matched)}</td>
-                    <td class="mono">${simStr}</td>
-                    <td class="mono">${UI.formatMs(ev.latency_ms)}</td>
+                    <td>${UI.escapeHTML(ev.prompt || "—")}${ev.matched_prompt ? '<button class="mobile-only cache-match" type="button" aria-expanded="false" aria-label="Show matched prompt"></button>' : ""}</td>
+                    <td data-label="Matched" class="${ev.matched_prompt ? "" : "desktop-only"}" style="color:var(--ink-2);">${UI.escapeHTML(matched)}</td>
+                    <td class="mono ${similarity == null ? "desktop-only" : ""}" data-label="Cosine">${simStr}</td>
+                    <td class="mono" data-label="Latency">${UI.formatMs(ev.latency_ms)}</td>
                     <td>${badge}</td>
                   </tr>`;
               })
@@ -1009,21 +1068,29 @@
   }
 
   async function runParaphraseDemoFromCache() {
+    if (chatBusy()) return;
     switchTab("playground");
-    const seed = await dispatchChat({ model: simulatorModel, prompt: "What HTTP status code means Too Many Requests?", stream: false, cacheDir: "refresh" });
-    if (!seed) return;
-    await dispatchChat({ model: simulatorModel, prompt: "Which HTTP code is returned when rate limiting / too many requests?", stream: false, cacheDir: "" });
-    switchTab("cache");
+    const seed = await dispatchChat({ model: simulatorModel, prompt: seedQuestion, stream: false, cacheDir: "refresh" });
+    if (!seed || activeTab !== "playground" || chatBusy()) return;
+    const match = await dispatchChat({ model: simulatorModel, prompt: paraphrase, stream: false, cacheDir: "" });
+    if (match && activeTab === "playground") switchTab("cache");
   }
   if (els.cacheRunParaphraseBtn) {
     els.cacheRunParaphraseBtn.addEventListener("click", runParaphraseDemoFromCache);
   }
 
   // Compare Tab
+  els.mobileComparePrompt.value = els.arenaPromptInput.value;
+  els.mobileComparePrompt.addEventListener("input", () => { els.arenaPromptInput.value = els.mobileComparePrompt.value; });
+  els.arenaPromptInput.addEventListener("input", () => { els.mobileComparePrompt.value = els.arenaPromptInput.value; });
+
   async function runCompare(overridePrompt = null, { guided = false, signal } = {}) {
-    const prompt = (overridePrompt ?? els.arenaPromptInput.value).trim();
+    if (els.runArenaBtn.disabled || (guidedDemoRunning && !guided)) return null;
+    const input = phone.matches ? els.mobileComparePrompt : els.arenaPromptInput;
+    const prompt = (overridePrompt ?? input.value).trim();
     if (!prompt) return null;
-    if (overridePrompt !== null) els.arenaPromptInput.value = prompt;
+    if (phone.matches) input.blur();
+    if (overridePrompt !== null) els.arenaPromptInput.value = els.mobileComparePrompt.value = prompt;
     const body = { prompt };
     if (guided) {
       body.providers = knownProviders.filter(isSimulated).map((p) => p.name);
@@ -1032,6 +1099,8 @@
     }
 
     els.runArenaBtn.disabled = true;
+    els.mobileCompareLabel.textContent = "Comparing…";
+    els.arenaWallTime.textContent = "";
     if (els.compareEmptyState) els.compareEmptyState.classList.add("hidden");
     if (els.compareResultsWrap) els.compareResultsWrap.classList.remove("hidden");
     els.compareTableBody.innerHTML = `<tr><td colspan="4"><div class="skeleton-row"><div class="skeleton w-60"></div><div class="skeleton w-30"></div></div></td></tr>`;
@@ -1067,6 +1136,7 @@
         return (a.latency_ms ?? Infinity) - (b.latency_ms ?? Infinity);
       });
       const winner = results.find((r) => r.response);
+      const slowestMs = Math.max(0, ...results.filter((r) => r.response).map((r) => r.latency_ms || 0));
 
       els.compareTableBody.innerHTML = results
         .map((r) => {
@@ -1095,19 +1165,32 @@
 
       els.arenaCards.innerHTML = results
         .map((r, idx) => {
-          const friendly = knownProviders.find((p) => p.name === r.provider)?.display_name || r.provider;
+          const provider = knownProviders.find((p) => p.name === r.provider);
+          const friendly = provider?.display_name || r.provider;
           const isFastest = winner && winner.provider === r.provider;
           const body = r.skipped || r.error || r.response?.Text || "—";
           const badge = r.skipped ? "Skipped" : r.error ? "Error" :
             `${isFastest ? "Fastest · " : ""}${UI.formatMs(r.latency_ms)}`;
+          const time = r.response ? UI.formatMs(r.latency_ms) : badge;
+          const barWidth = r.response && slowestMs > 0 ? 100 * r.latency_ms / slowestMs : 0;
+          const mode = provider ? (isSimulated(provider) ? "Simulated" : "Live") : "";
+          const metrics = r.response ? [
+            (r.response.InputTokens + r.response.OutputTokens) + " tokens",
+            r.tokens_per_sec == null ? "" : Math.round(r.tokens_per_sec) + " tokens/s",
+            UI.formatUSD(r.cost, { perRequest: true }),
+          ].filter(Boolean).join(" · ") : "";
           return `
-          <details class="arena-out-card" ${idx < 2 ? "open" : ""}>
+          <details class="arena-out-card ${isFastest ? "winner" : ""}" ${idx < (phone.matches ? 1 : 2) ? "open" : ""}>
             <summary class="arena-out-head">
-              <strong>${UI.escapeHTML(friendly)}</strong>
-              <span class="${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${badge}</span>
+              <strong>${UI.escapeHTML(friendly)}${isFastest ? '<span class="mobile-only">Fastest</span>' : ""}</strong>
+              <span class="desktop-only ${r.error ? "pill-open" : isFastest ? "pill-closed" : "skip-tag"}">${badge}</span>
+              <span class="mobile-only race-time">${UI.escapeHTML(time)}</span>
+              ${barWidth > 0 ? `<span class="mobile-only race-track" aria-hidden="true"><span style="width:${barWidth}%"></span></span>` : ""}
+              <span class="mobile-only race-model">${UI.escapeHTML(r.model || "")}<span>${mode}</span></span>
             </summary>
             <div class="arena-out-body">${UI.escapeHTML(body)}</div>
-            <div class="arena-out-foot">${UI.escapeHTML(r.model || "")} &middot; ${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</div>
+            <div class="arena-out-foot desktop-only">${UI.escapeHTML(r.model || "")} &middot; ${r.response ? UI.formatUSD(r.cost, { perRequest: true }) : "—"}</div>
+            ${metrics ? `<div class="mobile-only race-metrics">${UI.escapeHTML(metrics)}</div>` : ""}
           </details>`;
         })
         .join("");
@@ -1128,6 +1211,7 @@
       return null;
     } finally {
       els.runArenaBtn.disabled = false;
+      els.mobileCompareLabel.textContent = hasCompareRun ? "Compare again" : "Compare";
       await refreshStatus();
       refreshPublicStats();
     }
@@ -1178,6 +1262,8 @@
   function setDemoStepState(stepNum, state, descText) {
     const item = els.demoStepper?.querySelector(`[data-demo-step="${stepNum}"]`);
     if (item) {
+      if (state) els.demoStepper.querySelector(".is-current")?.classList.remove("is-current");
+      item.classList.toggle("is-current", !!state);
       item.classList.remove("is-active", "is-done");
       if (state) item.classList.add(state);
       if (state === "is-active") item.setAttribute("aria-current", "step");
@@ -1193,7 +1279,8 @@
 
   function openGuidedDemoCard() {
     if (!els.firstRunCard) return;
-    els.firstRunCard.classList.remove("hidden");
+    els.firstRunCard.classList.remove("hidden", "tour-summary");
+    els.firstRunSub.textContent = phone.matches ? "4 steps with simulated replies" : "Watch the gateway cache and route scripted answers across four steps.";
     els.demoSummaryWrap.classList.add("hidden");
     for (let i = 1; i <= 4; i++) setDemoStepState(i, "");
   }
@@ -1205,11 +1292,13 @@
     guidedDemoController?.abort();
     localStorage.setItem("omniroute_demo_done", "1");
     clearHighlights();
-    if (els.firstRunCard) els.firstRunCard.classList.add("hidden");
+    els.firstRunCard.classList.add("hidden");
+    els.firstRunCard.classList.remove("tour-running", "tour-summary");
+    els.demoSummaryWrap.classList.add("hidden");
   }
 
   async function runGuidedDemo(fromHero = false) {
-    if (guidedDemoRunning) return;
+    if (chatBusy() || els.runArenaBtn.disabled) return;
     if (!knownProviders.length) await refreshStatus();
     if (guidedDemoRunning) return;
     if (!knownProviders.some(isSimulated)) {
@@ -1230,12 +1319,13 @@
     const beat = (ms) => new Promise((resolve) => setTimeout(resolve, reduced ? Math.min(ms, 60) : ms));
 
     openGuidedDemoCard();
+    els.firstRunCard.classList.add("tour-running");
     els.startGuidedDemoBtn.disabled = true;
-    els.startGuidedDemoBtn.textContent = "Running demo...";
+    els.startGuidedDemoBtn.querySelector(".desktop-only").textContent = "Running demo...";
     els.demoSummaryWrap.classList.add("hidden");
 
     try {
-      if (fromHero) {
+      if (fromHero && !phone.matches) {
         await beat(300);
         if (runToken !== guidedDemoToken) return;
       }
@@ -1333,7 +1423,9 @@
         UI.statCardHTML({ label: "Fastest provider", value: UI.formatMs(r4.winner?.latency_ms), hint: winName }),
       ].join("");
       els.demoSummaryWrap.classList.remove("hidden");
-      els.firstRunSub.textContent = "Walkthrough complete. Gateway telemetry comes from the four requests with simulated answers.";
+      els.firstRunCard.classList.add("tour-summary");
+      els.firstRunSub.textContent = phone.matches ? "All 4 steps complete · Simulated replies" :
+        "Walkthrough complete. Gateway telemetry comes from the four requests with simulated answers.";
       localStorage.setItem("omniroute_demo_done", "1");
     } catch (err) {
       if (runToken === guidedDemoToken) {
@@ -1347,7 +1439,8 @@
       guidedDemoController = null;
       guidedDemoRunning = false;
       els.startGuidedDemoBtn.disabled = false;
-      els.startGuidedDemoBtn.textContent = "Start walkthrough";
+      els.firstRunCard.classList.remove("tour-running");
+      els.startGuidedDemoBtn.querySelector(".desktop-only").textContent = "Start walkthrough";
     }
   }
 
@@ -1357,8 +1450,7 @@
     dismissGuidedDemo();
     switchTab("playground");
     pickChatModel(keylessModel);
-    if (els.promptInput.value === "What HTTP status code means Too Many Requests?" ||
-        els.promptInput.value === "Which HTTP code is returned when rate limiting / too many requests?") {
+    if (!phone.matches && (els.promptInput.value === seedQuestion || els.promptInput.value === paraphrase)) {
       els.promptInput.value = "";
       updateCharCounter();
     }
@@ -1389,6 +1481,11 @@
   if (localStorage.getItem("omniroute_demo_done") !== "1") {
     openGuidedDemoCard();
   }
+  phone.addEventListener("change", () => {
+    if (!guidedDemoRunning && !els.firstRunCard.classList.contains("hidden") && els.demoSummaryWrap.classList.contains("hidden")) {
+      openGuidedDemoCard();
+    }
+  });
 
   // Dual-view cache bento tile (Pipeline <-> Angular-Wedge Vector Space, from origin/main)
   function initCachePipelineViz() {
@@ -1402,6 +1499,9 @@
 
     let paused = false;
     function setView(view, moveFocus = false) {
+      document.getElementById("pipelineIntro").textContent = view === "pipeline"
+        ? "Try a prompt below to see where a saved answer can replace a provider call."
+        : "Questions close enough in meaning can reuse a saved answer.";
       tabs.forEach((t) => {
         const on = t.getAttribute("data-cache-view") === view;
         t.classList.toggle("active", on);
@@ -1443,7 +1543,11 @@
     let turnTick = 0;
 
     function highlightStage(mode) {
-      rows.forEach((r) => r.classList.toggle("is-selected", r.getAttribute("data-stage-pick") === mode));
+      rows.forEach((r) => {
+        const selected = r.dataset.stagePick === mode;
+        r.classList.toggle("is-selected", selected);
+        r.setAttribute("aria-pressed", String(selected));
+      });
       stages.forEach((s) => {
         const key = s.getAttribute("data-stage");
         s.classList.remove("is-hit", "is-miss", "is-skipped");
@@ -1466,7 +1570,7 @@
     highlightStage("l2");
 
     setInterval(() => {
-      if (paused) return;
+      if (paused || phone.matches) return;
       turnTick++;
       if (turnTick % 2 === 1) {
         setView("vector");
@@ -1558,10 +1662,24 @@ GET ${v1Base}/models`,
   }
   function bindCopyButton(btn, getText) {
     if (!btn) return;
+    const label = btn.getAttribute("aria-label");
+    const text = btn.querySelector("span");
+    let reset;
     btn.addEventListener("click", async () => {
       const ok = await UI.copyText(getText());
-      btn.textContent = ok ? "Copied \u2713" : "Copy";
-      setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+      if (!ok) {
+        UI.showToast("Could not copy. Select the text to copy it manually.", "warn");
+        return;
+      }
+      clearTimeout(reset);
+      btn.classList.add("copied");
+      btn.setAttribute("aria-label", "Copied");
+      text.textContent = "Copied ✓";
+      reset = setTimeout(() => {
+        btn.classList.remove("copied");
+        btn.setAttribute("aria-label", label);
+        text.textContent = "Copy";
+      }, 1400);
     });
   }
   if (els.codeTabs) {
@@ -1576,13 +1694,7 @@ GET ${v1Base}/models`,
   }
   bindCopyButton(els.copyCodeBtn, () => (els.codeBlock ? els.codeBlock.textContent : ""));
   bindCopyButton(els.landingCopyCodeBtn, () => (els.landingCodeBlock ? els.landingCodeBlock.textContent : ""));
-  if (els.copyBaseUrlBtn) {
-    els.copyBaseUrlBtn.addEventListener("click", async () => {
-      const ok = await UI.copyText(v1Base);
-      els.copyBaseUrlBtn.textContent = ok ? "Copied ✓" : "Copy";
-      setTimeout(() => { els.copyBaseUrlBtn.textContent = "Copy"; }, 1400);
-    });
-  }
+  bindCopyButton(els.copyBaseUrlBtn, () => v1Base);
   if (els.testConnectionBtn) {
     els.testConnectionBtn.addEventListener("click", async () => {
       els.testConnectionBtn.disabled = true;
@@ -2050,6 +2162,16 @@ GET ${v1Base}/models`,
   }
 
   // Boot
+  mobile.init({
+    switchTab,
+    runTour: () => runGuidedDemo(true),
+    stopTour: () => {
+      if (guidedDemoRunning || !els.demoSummaryWrap.classList.contains("hidden")) dismissGuidedDemo();
+    },
+    commands: openCmdK,
+    closeCommands: () => closeCmdK(true),
+    closeFilm: closeFilmModal,
+  });
   renderSnippet("python");
   initLaunchFilmModal();
   initCachePipelineViz();

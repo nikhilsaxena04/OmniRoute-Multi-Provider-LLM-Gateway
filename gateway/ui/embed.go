@@ -23,7 +23,7 @@ func DemoVideoURL() string {
 	return DefaultDemoVideoURL
 }
 
-//go:embed index.html styles.css ui_kit.js bg_cinema.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg og.png omniroute-poster.webp
+//go:embed index.html styles.css mobile.css ui_kit.js bg_cinema.js mobile.js app.js omniroute-case-study.pdf case-study.html favicon.ico favicon.svg og.png omniroute-poster.webp
 var assets embed.FS
 
 func serveEmbeddedFile(fileName, contentType, contentDisposition, cacheControl string) http.Handler {

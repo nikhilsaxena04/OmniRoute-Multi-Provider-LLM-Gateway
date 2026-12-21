@@ -327,14 +327,21 @@
       }
     }
 
+    function paused() {
+      return document.hidden || document.body.classList.contains("mobile-workspace-open");
+    }
+
     function wakeLoop() {
-      if (!document.hidden && !rafId) {
+      if (paused()) {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = null;
+      } else if (rafId === null) {
         rafId = requestAnimationFrame(render);
       }
     }
 
     function render(now) {
-      if (document.hidden) {
+      if (paused()) {
         rafId = null;
         return;
       }
@@ -369,6 +376,9 @@
       rafId = requestAnimationFrame(render);
     }
 
+    // Opening the phone workspace can leave scrollY at zero, with the hero fully covered.
+    const workspaceObserver = new MutationObserver(wakeLoop);
+    workspaceObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", wakeLoop);
     window.addEventListener("scroll", wakeLoop, { passive: true });
     window.addEventListener("resize", () => {
@@ -379,7 +389,7 @@
     smoothScroll = getTargetScroll();
     smoothScrim = smoothScroll * smoothScroll * (3 - 2 * smoothScroll) * 0.985;
     if (scrimEl) scrimEl.style.opacity = smoothScrim.toFixed(3);
-    rafId = requestAnimationFrame(render);
+    wakeLoop();
   }
 
   if (document.readyState === "loading") {
